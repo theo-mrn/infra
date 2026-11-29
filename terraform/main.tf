@@ -24,6 +24,20 @@ module "ovh" {
   vps = local.ovh
 }
 
+import {
+  to = module.netbird.netbird_user.admin
+  id = var.netbird_admin_user_id
+}
+
+import {
+  to = module.netbird.netbird_policy.default
+  id = "dc636rafadhs73anqldg"
+}
+
+module "netbird" {
+  source = "./modules/netbird"
+}
+
 resource "random_password" "k3s_token" {
   length  = 48
   special = false

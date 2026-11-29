@@ -18,3 +18,8 @@ variable "ssh_key" {
   type        = string
   default     = "~/.ssh/id_ed25519"
 }
+
+variable "netbird_admin_user_id" {
+  description = "ID NetBird de ton compte (terraform.tfvars, non versionné)"
+  type        = string
+}
