@@ -61,7 +61,7 @@ resource "netbird_policy" "default" {
     name          = "Default"
     description   = "This is a default rule that allows connections between all the resources"
     action        = "accept"
-    enabled       = true
+    enabled       = false
     bidirectional = true
     protocol      = "all"
     sources       = [data.netbird_group.all.id]

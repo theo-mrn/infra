@@ -48,6 +48,10 @@ Firewall (ufw) : 80/443 et 51830/udp (NetBird) publics ; 22 et 6443 depuis le r�
   réseau inutiles et core dumps désactivés, umask 027
 - k3s : secrets chiffrés au repos, réservations mémoire kubelet (incident de saturation du
   master du 2026-10-10)
+- Correctifs : paquets mis à jour au provisionnement (`system`), puis chaque jour par
+  unattended-upgrades. kured (argocd_registry) redémarre les nœuds qui le demandent, un à la
+  fois, vidés d'abord, entre 3 h et 6 h (Paris). Un nœud qui ne se vide pas en 15 min n'est pas
+  redémarré. Redémarrer master coupe l'API et Traefik quelques minutes.
 
 ## Données et sauvegardes
 

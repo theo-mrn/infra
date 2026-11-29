@@ -119,7 +119,7 @@ module "argocd" {
 
   apps = [
     "sealed-secrets", "cert-manager", "cert-manager-extras", "prometheus-crds",
-    "cnpg", "plugin-barman-cloud", "kyverno",
+    "cnpg", "plugin-barman-cloud", "kyverno", "kured",
     "crowdsec", "crowdsec-secrets",
     "traefik", "traefik-extras", "cloudflared",
     "kourrier", "kourrier-extras",
