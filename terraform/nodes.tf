@@ -17,6 +17,12 @@ locals {
   netbird_domain = "netbird.cloud"
   api_host       = "${local.server}.${local.netbird_domain}"
 
+  # Exit node VPN perso (route réglée dans le dashboard NetBird, hors Terraform) : ces nœuds
+  # sont coupés du réseau interne côté NetBird et ne relaient jamais les Services k3s.
+  vpn_exit_nodes = ["worker2"]
+  # Relais NetBird vers les Services k3s : nœuds européens, sauf exit node.
+  service_routers = [for name in sort(keys(local.hostinger)) : name if !contains(local.vpn_exit_nodes, name)]
+
   nodes = merge(
     { for name, n in local.hostinger : name => {
       ip           = n.ip

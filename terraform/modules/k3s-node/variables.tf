@@ -80,3 +80,9 @@ variable "ssh_authorized_keys" {
   description = "Clés publiques autorisées sur le compte ubuntu"
   type        = list(string)
 }
+
+variable "vpn_exit" {
+  description = "Nœud exit node VPN : le trafic NetBird ne peut pas atteindre le réseau interne"
+  type        = bool
+  default     = false
+}

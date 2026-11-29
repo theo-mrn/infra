@@ -68,3 +68,91 @@ resource "netbird_policy" "default" {
     destinations  = [data.netbird_group.all.id]
   }
 }
+
+# --- Services k3s joignables depuis les admins (remplace les port-forwards kftray) ---
+# Le Mac atteint les Services ClusterIP par leur nom (ex. vtt-pg-prod-rw.data.svc.cluster.local) ;
+# rien n'est ouvert sur Internet. Les nœuds relaient le trafic (masquerade : les pods voient l'IP du nœud).
+
+resource "netbird_network" "k3s" {
+  name        = "k3s"
+  description = "Services ClusterIP du cluster k3s"
+}
+
+resource "netbird_group" "k3s_services" {
+  name = "k3s-services"
+}
+
+resource "netbird_network_resource" "services" {
+  network_id = netbird_network.k3s.id
+  name       = "k3s-services"
+  address    = var.service_cidr
+  groups     = [netbird_group.k3s_services.id]
+  enabled    = true
+}
+
+# Sur le relais, kube-proxy réécrit l'IP du Service en IP de pod AVANT le filtre NetBird :
+# les règles doivent donc aussi couvrir le réseau des pods (mêmes ports, ceux des conteneurs).
+resource "netbird_network_resource" "pods" {
+  network_id = netbird_network.k3s.id
+  name       = "k3s-pods"
+  address    = var.pod_cidr
+  groups     = [netbird_group.k3s_services.id]
+  enabled    = true
+}
+
+# Relais explicites (jamais l'exit node VPN, qui laisse tout passer pour les admins).
+# Même métrique : le client prend le plus proche.
+resource "netbird_network_router" "nodes" {
+  for_each   = var.service_routers
+  network_id = netbird_network.k3s.id
+  peer       = each.value
+  masquerade = true
+  metric     = 9999
+  enabled    = true
+}
+
+resource "netbird_policy" "admins_to_services" {
+  name    = "admins -> k3s-services"
+  enabled = true
+
+  rule {
+    name          = "Ports des apps"
+    action        = "accept"
+    enabled       = true
+    bidirectional = false
+    protocol      = "tcp"
+    ports         = var.service_ports
+    sources       = [netbird_group.admins.id]
+    destinations  = [netbird_group.k3s_services.id]
+  }
+}
+
+resource "netbird_policy" "admins_to_cluster_dns" {
+  name    = "admins -> DNS du cluster"
+  enabled = true
+
+  rule {
+    name          = "CoreDNS"
+    action        = "accept"
+    enabled       = true
+    bidirectional = false
+    protocol      = "udp"
+    ports         = ["53"]
+    sources       = [netbird_group.admins.id]
+    destinations  = [netbird_group.k3s_services.id]
+  }
+}
+
+# Seules ces zones partent vers CoreDNS, le reste ne change pas : cluster.local (Services)
+# et les noms internes *.cluster.afflair.app, que CoreDNS résout vers Traefik (coredns-custom,
+# dépôt argocd_registry). Pour les admins, ces noms masquent le DNS public.
+resource "netbird_nameserver_group" "cluster" {
+  name                   = "CoreDNS k3s"
+  description            = "cluster.local et noms internes du cluster"
+  nameservers            = [{ ip = var.cluster_dns, ns_type = "udp", port = 53 }]
+  domains                = concat(["cluster.local"], var.internal_domains)
+  search_domains_enabled = false
+  primary                = false
+  groups                 = [netbird_group.admins.id]
+  enabled                = true
+}
