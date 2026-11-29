@@ -55,6 +55,7 @@ module "node" {
   ssh_key      = var.ssh_key
 
   role        = each.key == local.server ? "server" : "agent"
+  api_names   = [local.api_host]
   server_ip   = local.nodes[local.server].ip
   token       = random_password.k3s_token.result
   k3s_version = var.k3s_version
@@ -70,11 +71,11 @@ module "node" {
   depends_on = [module.hostinger, module.ovh]
 }
 
-# kubeconfig local (gitignoré), vers 127.0.0.1:6443 : voir l'output kubectl.
+# kubeconfig local (gitignoré), vers l'API par NetBird.
 resource "terraform_data" "kubeconfig" {
   triggers_replace = module.node[local.server].k3s_id
 
   provisioner "local-exec" {
-    command = "umask 077 && ssh -i ${pathexpand(var.ssh_key)} -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR ubuntu@${local.nodes[local.server].ip} sudo cat /etc/rancher/k3s/k3s.yaml > ${path.module}/kubeconfig.yml"
+    command = "umask 077 && ssh -i ${pathexpand(var.ssh_key)} -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR ubuntu@${local.nodes[local.server].ip} sudo cat /etc/rancher/k3s/k3s.yaml | sed 's#https://127.0.0.1:6443#https://${local.api_host}:6443#' > ${path.module}/kubeconfig.yml"
   }
 }

@@ -59,3 +59,9 @@ variable "netbird_setup_key" {
   type      = string
   sensitive = true
 }
+
+variable "api_names" {
+  description = "Noms supplémentaires couverts par le certificat de l'API (server uniquement)"
+  type        = list(string)
+  default     = []
+}

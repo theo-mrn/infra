@@ -3,6 +3,6 @@ output "ssh" {
 }
 
 output "kubectl" {
-  description = "L'API k3s n'est ouverte qu'aux nœuds : on passe par un tunnel SSH."
-  value       = "ssh -fN -L 6443:127.0.0.1:6443 ubuntu@${local.nodes[local.server].ip} && export KUBECONFIG=${abspath(path.module)}/kubeconfig.yml"
+  description = "API k3s joignable par NetBird (client NetBird connecté)"
+  value       = "export KUBECONFIG=${abspath(path.module)}/kubeconfig.yml"
 }

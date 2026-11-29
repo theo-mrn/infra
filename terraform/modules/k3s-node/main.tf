@@ -28,7 +28,7 @@ locals {
     },
     {
       server = {
-        "tls-san"               = [var.ip]
+        "tls-san"               = concat([var.ip], var.api_names)
         "flannel-backend"       = "wireguard-native" # trafic inter-nœuds chiffré
         "secrets-encryption"    = true
         "write-kubeconfig-mode" = "0600"
