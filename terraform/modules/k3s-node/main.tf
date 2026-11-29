@@ -17,7 +17,9 @@ locals {
       "node-ip"    = var.ip
       "token"      = var.token
       "node-taint" = var.taints
-      "node-label" = var.labels
+      # kubelet refuse de démarrer si les paramètres noyau diffèrent (posés par system.sh)
+      "protect-kernel-defaults" = true
+      "node-label"              = var.labels
       "kubelet-arg" = var.role == "server" ? [
         "kube-reserved=memory=2560Mi",
         "system-reserved=memory=512Mi",

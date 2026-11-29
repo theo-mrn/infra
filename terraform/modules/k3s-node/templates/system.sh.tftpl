@@ -18,9 +18,42 @@ cat > /etc/ssh/sshd_config.d/10-hardening.conf <<'EOF'
 PermitRootLogin no
 PasswordAuthentication no
 KbdInteractiveAuthentication no
+MaxAuthTries 3
+MaxSessions 2
+LogLevel VERBOSE
+X11Forwarding no
+AllowAgentForwarding no
+AllowTcpForwarding no
+GatewayPorts no
+TCPKeepAlive no
+ClientAliveInterval 300
+ClientAliveCountMax 2
 EOF
 sshd -t
 systemctl try-reload-or-restart ssh
+
+# Noyau : valeurs exigées par kubelet (protect-kernel-defaults), posées avant lui au démarrage
+cat > /etc/sysctl.d/90-k3s.conf <<'EOF'
+vm.overcommit_memory = 1
+vm.panic_on_oom = 0
+kernel.panic = 10
+kernel.panic_on_oops = 1
+kernel.keys.root_maxkeys = 1000000
+kernel.keys.root_maxbytes = 25000000
+fs.suid_dumpable = 0
+EOF
+sysctl --quiet --system
+
+# Protocoles réseau inutilisés, core dumps, umask
+cat > /etc/modprobe.d/disable-unused-protocols.conf <<'EOF'
+install dccp /bin/true
+install sctp /bin/true
+install rds /bin/true
+install tipc /bin/true
+EOF
+printf '* hard core 0\n* soft core 0\n' > /etc/security/limits.d/90-no-core.conf
+# Ubuntu 26.04 n'a plus de ligne UMASK dans login.defs (lue par pam_umask)
+if grep -q '^UMASK' /etc/login.defs; then sed -i 's/^UMASK.*/UMASK 027/' /etc/login.defs; else echo 'UMASK 027' >> /etc/login.defs; fi
 
 # Profil AppArmor des conteneurs, corrigé pour AppArmor 5 (voir le fichier source)
 cat > /etc/apparmor.d/cri-containerd.apparmor.d <<'EOF'
