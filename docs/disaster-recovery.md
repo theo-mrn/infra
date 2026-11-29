@@ -1,190 +1,70 @@
-# Disaster Recovery
+# Reprise après sinistre
 
-Procédures de restauration pour le cluster afflair.app.
+## Ce qui est sauvegardé, et où
 
-> **Aucun backup automatisé n'est actuellement en place** (Velero retiré en 2026-09,
-> bucket S3 supprimé). Les procédures ci-dessous couvrent uniquement ce qui est
-> récupérable via l'IaC (GitOps) et les sauvegardes manuelles existantes (clé
-> sealed-secrets). Les données applicatives (PVC : bases de données, volumes) ne
-> sont **pas récupérables** en cas de perte d'un nœud tant qu'aucune solution de
-> backup n'est remise en place.
+| Élément | Sauvegarde |
+|---|---|
+| Infra (VPS, nœuds, k3s, NetBird) | ce repo (Terraform) |
+| Applications du cluster | argocd_registry, VTT-DD |
+| Clés sealed-secrets | `~/sealed-secrets-master-key-<date>.yaml.gpg` + iCloud Drive (`Backups/infra`), passphrase dans le Trousseau et l'app Mots de passe |
+| Base VTT prod | Cloudflare R2 : archive barman (`vtt-pg-prod-wal`) + dumps logiques chiffrés |
+| State Terraform | **uniquement sur le Mac** (`terraform/terraform.tfstate`) |
 
----
+À refaire après toute rotation des clés sealed-secrets (tous les 30 jours) :
+`tools/export-sealed-keys.sh`, puis copie du `.gpg` sur iCloud Drive.
 
-## 1. Backup de la clé privée Sealed Secrets
+## Un nœud est perdu ou à réinstaller
 
-**À faire manuellement après chaque installation ou rotation — c'est la seule
-sauvegarde manuelle critique du cluster.**
+1. Hostinger : réinstaller Ubuntu 26.04 depuis hPanel avec le script post-installation
+   `terraform-root-key`. OVH : réinstaller Ubuntu 26.04 avec la clé SSH du Mac.
+2. NetBird : supprimer l'ancien pair du nœud dans la console.
+3. Rejouer le nœud :
+   ```bash
+   ./tf.sh apply -replace='module.node["<nœud>"].terraform_data.bootstrap'
+   ```
+   bootstrap (compte ubuntu) → netbird → system → k3s s'enchaînent.
+4. Les volumes `local-path` du nœud sont perdus : les pods qui les portaient sont à recréer.
 
-Sans cette clé, tous les `SealedSecret` du repo sont définitivement irrécupérables.
+## Le cluster entier est perdu
 
-```bash
-export KUBECONFIG=/Users/theo/Developer/infra/ansible/kubeconfig.yml
+1. **Nœuds et k3s** : `./tf.sh apply` (voir [terraform/README.md](../terraform/README.md)).
+2. **Clés sealed-secrets, avant tout controller** :
+   ```bash
+   gpg --decrypt ~/sealed-secrets-master-key-<date>.yaml.gpg \
+     | kubectl create --dry-run=client -o json -f - \
+     | jq '{apiVersion:"v1",kind:"List",items:[.items[] | del(.metadata.resourceVersion,.metadata.uid,.metadata.creationTimestamp,.metadata.managedFields)]}' \
+     | kubectl create -f -
+   ```
+3. **ArgoCD** (version figée), puis les limites de ressources :
+   ```bash
+   kubectl create namespace argocd
+   kubectl apply --server-side -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.3/manifests/install.yaml
+   sed '/^export KUBECONFIG/d' <argocd_registry>/kubernetes/system/argocd/patch-resources.sh | bash
+   ```
+4. **Accès d'ArgoCD à argocd_registry (privé)** : générer une clé SSH, l'ajouter comme deploy key
+   en lecture seule (`gh api repos/theo-mrn/argocd_registry/keys`), puis le secret
+   `repo-argocd-registry` (label `argocd.argoproj.io/secret-type=repository`,
+   url `git@github.com:theo-mrn/argocd_registry.git`).
+5. **Applications, par vagues** (`kubectl apply -f <argocd_registry>/kubernetes/system/argocd/apps/<app>.yml`) :
+   1. sealed-secrets, cert-manager, prometheus-crds, cnpg, kyverno
+   2. cert-manager-extras, plugin-barman-cloud, crowdsec-secrets, crowdsec
+   3. traefik, traefik-extras, cloudflared, kourrier-extras, kourrier
+   4. vtt
+6. **Base VTT** : `postgres-prod.yaml` (VTT-DD) restaure depuis R2 au démarrage. Avant de
+   déployer, faire pointer `externalClusters` sur l'archive **la plus récente** (`serverName`
+   actuellement écrit par le plugin) et l'archivage sur un nouveau `serverName`, pour ne jamais
+   écrire dans l'archive qui sert à restaurer.
 
-# Exporter la clé privée (le controller sealed-secrets tourne dans kube-system)
-kubectl get secrets -n kube-system \
-  -l sealedsecrets.bitnami.com/sealed-secrets-key \
-  -o yaml > ~/sealed-secrets-master-key.yaml
-```
+## Le Mac est perdu
 
-Le fichier contient la clé privée TLS en clair — **ne jamais committer dans git**.
-Le chiffrer avant de le stocker :
+- Accès SSH : clé de secours dans l'app Mots de passe (« Clé SSH de secours – cluster »), sur une
+  machine avec NetBird connecté au compte.
+- À recréer dans le Trousseau : `hostinger-api-token`, `ovh-*`, `netbird-pat`.
+- **Le state Terraform est perdu** : les VPS se réimportent (`import` dans `main.tf`), mais les
+  étapes des nœuds seraient rejouées. Point ouvert : stocker le state hors du Mac.
 
-```bash
-gpg --symmetric --cipher-algo AES256 ~/sealed-secrets-master-key.yaml
-rm ~/sealed-secrets-master-key.yaml
-# → ~/sealed-secrets-master-key.yaml.gpg à stocker sur iCloud, Google Drive, etc.
-```
+## NetBird est indisponible
 
-Pour vérifier que le fichier est valide :
-
-```bash
-gpg --decrypt ~/sealed-secrets-master-key.yaml.gpg | head -5
-```
-
-> ⚠️ **Cette sauvegarde périme.** Le controller génère une nouvelle clé tous
-> les 30 jours et conserve les anciennes pour déchiffrer l'existant. Une
-> sauvegarde ne contient donc que les clés présentes le jour de l'export :
-> tout secret scellé après cette date sera **définitivement illisible** sur un
-> cluster reconstruit.
->
-> Constaté le 2026-09-09 : la sauvegarde datait du 9 juin et ne couvrait que
-> 2 des 4 clés — les secrets du namespace `devops-agent`, scellés le jour
-> même, n'auraient pas été récupérables.
->
-> Vérifier l'écart avant de s'y fier :
->
-> ```bash
-> kubectl get secret -n kube-system \
->   -l sealedsecrets.bitnami.com/sealed-secrets-key \
->   -o jsonpath='{range .items[*]}{.metadata.name} {.metadata.creationTimestamp}{"\n"}{end}'
-> ```
->
-> Si la clé la plus récente est postérieure à la sauvegarde, la refaire —
-> horodater le fichier (`...-AAAAMMJJ.yaml.gpg`) pour que l'écart soit visible.
-
-Pour restaurer la clé sur un nouveau cluster :
-
-```bash
-gpg --decrypt ~/sealed-secrets-master-key.yaml.gpg > /tmp/sealed-secrets-master-key.yaml
-kubectl apply -f /tmp/sealed-secrets-master-key.yaml
-kubectl rollout restart deployment -n kube-system -l app.kubernetes.io/name=sealed-secrets
-rm /tmp/sealed-secrets-master-key.yaml
-```
-
----
-
-## 2. Perte d'un nœud worker (worker ou worker2)
-
-Avec `local-path`, les PVC sont liés au nœud sur lequel ils ont été créés —
-**aucune réplication entre nœuds**.
-
-**Impact** : pods schedulés sur ce nœud indisponibles ; PVC de ce nœud **perdus
-définitivement** (pas de backup actuellement).
-
-```bash
-export KUBECONFIG=./ansible/kubeconfig.yml
-
-# 1. Vérifier l'état du nœud
-kubectl get nodes
-
-# 2. Retirer proprement l'ancien enregistrement si le nœud est irrécupérable
-kubectl delete node <nom-du-worker>
-
-# 3. Reprovisionner le nœud (Ansible) — bootstrap complet + join k3s
-ansible-playbook ansible/playbooks/01-bootstrap.yml --vault-password-file .vault_pass --limit <worker|worker2>
-ansible-playbook ansible/playbooks/02-k3s.yml --vault-password-file .vault_pass --limit <worker|worker2>
-
-# 4. ArgoCD reschedule automatiquement les workloads stateless sur les nœuds
-#    disponibles (selfHeal). Les workloads avec PVC sur le nœud perdu doivent
-#    être recréés manuellement (les données ne sont pas récupérables).
-```
-
----
-
-## 3. Perte du nœud master
-
-**Impact** : cluster entièrement indisponible (control-plane k3s). Les PVC du
-master sont perdus (Loki, Jenkins, Traefik acme.json, Authelia — pas de backup
-actuellement).
-
-### 3a. Reprovisionner le master
-
-```bash
-# 1. Bootstrap OS
-ansible-playbook ansible/playbooks/01-bootstrap.yml --vault-password-file .vault_pass --limit master
-
-# 2. Installer k3s master
-ansible-playbook ansible/playbooks/02-k3s.yml --vault-password-file .vault_pass --limit master
-# → régénère ansible/kubeconfig.yml
-
-export KUBECONFIG=./ansible/kubeconfig.yml
-
-# 3. Rejoindre les workers existants au nouveau master
-# (chaque worker doit être reprovisionné si son token k3s a changé)
-ansible-playbook ansible/playbooks/02-k3s.yml --vault-password-file .vault_pass --limit worker,worker2
-```
-
-### 3b. Réinstaller ArgoCD (seul composant hors GitOps)
-
-```bash
-bash argocd_registry/kubernetes/system/argocd/install.sh
-```
-
-### 3c. Restaurer la clé Sealed Secrets
-
-```bash
-gpg --decrypt ~/sealed-secrets-master-key.yaml.gpg | kubectl apply -f -
-kubectl rollout restart deployment -n kube-system -l app.kubernetes.io/name=sealed-secrets
-```
-
-### 3d. Réappliquer toutes les Applications ArgoCD
-
-Toute la stack système (Traefik, Authelia, sealed-secrets, CNPG, trivy-operator,
-SonarQube, Jenkins, monitoring, CrowdSec) et les applications sont décrites en
-`Application` ArgoCD :
-
-```bash
-kubectl apply -f argocd_registry/kubernetes/system/argocd/apps/
-```
-
-ArgoCD reconstruit alors l'intégralité de la stack depuis Git. Les `SealedSecret`
-présents dans le repo se déchiffrent automatiquement une fois la clé privée
-restaurée (étape 3c).
-
-> Les données perdues (bases de données CNPG/PostgreSQL, index SonarQube, historique
-> Jenkins, dashboards Grafana custom) ne sont pas récupérées par cette procédure —
-> seule la configuration/l'infrastructure l'est.
-
----
-
-## 4. Vérifications post-restauration
-
-```bash
-export KUBECONFIG=./ansible/kubeconfig.yml
-
-# Nœuds
-kubectl get nodes -o wide
-
-# Pods
-kubectl get pods -A | grep -v Running | grep -v Completed
-
-# PVC
-kubectl get pvc -A
-
-# ArgoCD sync status — toutes les Applications doivent finir Synced/Healthy
-kubectl get applications -n argocd
-
-# Accès HTTPS (certificats Let's Encrypt réémis automatiquement par Traefik)
-curl -I https://auth.cluster.afflair.app
-```
-
----
-
-## À faire pour améliorer la résilience
-
-- **Remettre en place un backup automatisé** (Velero + nouveau bucket S3 avec un
-  backend Terraform séparé du bucket de backup, ou alternative) — priorité haute,
-  aucune donnée applicative n'est actuellement récupérable en cas de perte de nœud.
-- Automatiser la sauvegarde périodique de la clé sealed-secrets (actuellement 100%
-  manuelle).
+Le compte `ubuntu` n'a pas de mot de passe : la console web des hébergeurs ne suffit pas.
+Hostinger : réinitialiser le mot de passe root dans hPanel, puis console du navigateur.
+OVH : redémarrer en mode rescue depuis l'espace client.

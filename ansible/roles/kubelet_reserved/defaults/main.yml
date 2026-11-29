@@ -1,8 +1,0 @@
----
-# Dimensionné pour le master (8 Go) : allocatable 4369Mi, à garder >= requests mémoire du nœud
-kubelet_kube_reserved_memory: 2560Mi
-kubelet_system_reserved_memory: 512Mi
-kubelet_eviction_hard_memory: 500Mi
-# Seuils disque de 00-k3s-defaults.conf, perdus sinon
-kubelet_eviction_hard_nodefs: "5%"
-kubelet_eviction_hard_imagefs: "5%"
