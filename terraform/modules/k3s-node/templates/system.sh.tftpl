@@ -11,6 +11,11 @@ EOF
 sshd -t
 systemctl try-reload-or-restart ssh
 
+# Profil AppArmor des conteneurs, corrigé pour AppArmor 5 (voir le fichier source)
+cat > /etc/apparmor.d/cri-containerd.apparmor.d <<'EOF'
+${apparmor_profile}EOF
+apparmor_parser -r -W /etc/apparmor.d/cri-containerd.apparmor.d
+
 # Public : SSH, HTTP(S). Le reste (API k3s, kubelet, WireGuard) : nœuds et réseaux pods/services.
 ufw --force reset >/dev/null
 ufw default deny incoming

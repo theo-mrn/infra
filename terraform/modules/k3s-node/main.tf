@@ -4,8 +4,9 @@ locals {
   ssh_opts        = "-i ${pathexpand(var.ssh_key)} -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
 
   system_script = templatefile("${path.module}/templates/system.sh.tftpl", {
-    hostname = var.name
-    peer_ips = var.peer_ips
+    hostname         = var.name
+    peer_ips         = var.peer_ips
+    apparmor_profile = file("${path.module}/templates/apparmor-cri-containerd")
   })
 
   k3s_config = yamlencode(merge(
