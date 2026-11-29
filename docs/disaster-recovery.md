@@ -28,33 +28,23 @@
 
 ## Le cluster entier est perdu
 
-1. **Nœuds et k3s** : `./tf.sh apply` (voir [terraform/README.md](../terraform/README.md)).
-2. **Clés sealed-secrets, avant tout controller** :
+1. **Nœuds et k3s** : `./tf.sh apply -target=module.node -target=terraform_data.kubeconfig`
+   (les providers Kubernetes et Helm ont besoin du kubeconfig, généré à cette étape).
+2. **Clés sealed-secrets, avant ArgoCD** (sinon le controller génère une nouvelle clé) :
    ```bash
    gpg --decrypt ~/sealed-secrets-master-key-<date>.yaml.gpg \
      | kubectl create --dry-run=client -o json -f - \
-     | jq '{apiVersion:"v1",kind:"List",items:[.items[] | del(.metadata.resourceVersion,.metadata.uid,.metadata.creationTimestamp,.metadata.managedFields)]}' \
+     | jq -s '{apiVersion:"v1",kind:"List",items:[.[] | (.items // [.])[] | del(.metadata.resourceVersion,.metadata.uid,.metadata.creationTimestamp,.metadata.managedFields)]}' \
      | kubectl create -f -
    ```
-3. **ArgoCD** (version figée), puis les limites de ressources :
-   ```bash
-   kubectl create namespace argocd
-   kubectl apply --server-side -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.3/manifests/install.yaml
-   sed '/^export KUBECONFIG/d' <argocd_registry>/kubernetes/system/argocd/patch-resources.sh | bash
-   ```
-4. **Accès d'ArgoCD à argocd_registry (privé)** : générer une clé SSH, l'ajouter comme deploy key
-   en lecture seule (`gh api repos/theo-mrn/argocd_registry/keys`), puis le secret
-   `repo-argocd-registry` (label `argocd.argoproj.io/secret-type=repository`,
-   url `git@github.com:theo-mrn/argocd_registry.git`).
-5. **Applications, par vagues** (`kubectl apply -f <argocd_registry>/kubernetes/system/argocd/apps/<app>.yml`) :
-   1. sealed-secrets, cert-manager, prometheus-crds, cnpg, kyverno
-   2. cert-manager-extras, plugin-barman-cloud, crowdsec-secrets, crowdsec
-   3. traefik, traefik-extras, cloudflared, kourrier-extras, kourrier
-   4. vtt
-6. **Base VTT** : `postgres-prod.yaml` (VTT-DD) restaure depuis R2 au démarrage. Avant de
-   déployer, faire pointer `externalClusters` sur l'archive **la plus récente** (`serverName`
+3. **Base VTT, avant ArgoCD** : `postgres-prod.yaml` (VTT-DD) restaure depuis R2 au démarrage.
+   Commiter d'abord dans VTT-DD : faire pointer `externalClusters` sur l'archive **la plus récente** (`serverName`
    actuellement écrit par le plugin) et l'archivage sur un nouveau `serverName`, pour ne jamais
    écrire dans l'archive qui sert à restaurer.
+4. **ArgoCD et tout le reste** : `./tf.sh apply`. Le module `argocd` installe ArgoCD (chart
+   Helm), sa deploy key GitHub et l'Application racine, qui déploie les Applications listées
+   dans `terraform/main.tf`. Les Applications se raccrochent les unes aux autres par leurs
+   retries ; compter une dizaine de minutes.
 
 ## Le Mac est perdu
 

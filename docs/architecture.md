@@ -19,13 +19,14 @@ Terraform (terraform/)
   VPS Hostinger / OVH        importés, jamais créés ni résiliés (prevent_destroy)
   NetBird                    groupes, setup key, politique d'accès
   par nœud (k3s-node)        bootstrap → netbird → system → k3s
-ArgoCD (argocd_registry)     installé à la main, Applications appliquées une par une
+ArgoCD (module argocd)       chart Helm, deploy key, Application racine (liste dans main.tf)
   briques                    sealed-secrets, cert-manager, CNPG + barman, Traefik,
                              cloudflared, CrowdSec, Kourrier, Kyverno, CRD Prometheus
   VTT (VTT-DD)               app-of-apps vtt : 13 services prod, base, NATS, Valkey
 ```
 
-L'Application racine `root.yml` d'argocd_registry n'est **pas** appliquée : elle redéploierait
+L'Application racine est créée par Terraform et ne lit que les fichiers listés dans
+`terraform/main.tf`. Le `root.yml` d'argocd_registry n'est **pas** appliqué : il redéploierait
 toutes les Applications de l'ancien cluster.
 
 ## Réseau

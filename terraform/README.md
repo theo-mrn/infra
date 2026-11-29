@@ -26,6 +26,8 @@ Identifiants attendus dans le Trousseau : `hostinger-api-token`, `ovh-applicatio
 
 `terraform.tfvars` (non versionné) : `netbird_admin_user_id = "<ID NetBird de ton compte>"`.
 
+Le provider GitHub utilise le token de la CLI `gh` (`gh auth login`).
+
 `netbird-pat` est le token du service user NetBird `Terraform` : **expire au bout d'un an**,
 à renouveler dans la console NetBird (Users → Service Users).
 
@@ -41,6 +43,7 @@ modules/
   hostinger-vps/      VPS Hostinger : réinstallation, script post-installation
   ovh-vps/            VPS OVH
   netbird/            groupes, setup key, politique admins → k3s-nodes (SSH et API)
+  argocd/             ArgoCD (chart Helm), deploy key argocd_registry, Application racine
   k3s-node/           un nœud : bootstrap (compte ubuntu) → netbird → system (SSH, ufw) → k3s
 ```
 

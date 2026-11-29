@@ -7,6 +7,7 @@ export OVH_APPLICATION_KEY="$(kc ovh-application-key)"
 export OVH_APPLICATION_SECRET="$(kc ovh-application-secret)"
 export OVH_CONSUMER_KEY="$(kc ovh-consumer-key)"
 export NB_PAT="$(kc netbird-pat)"
+export GITHUB_TOKEN="$(gh auth token)"
 # State S3 : utilisateur IAM dédié terraform-state (pas le profil AWS par défaut)
 unset AWS_PROFILE
 export AWS_ACCESS_KEY_ID="$(kc aws-tfstate-access-key)"

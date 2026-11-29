@@ -1,0 +1,21 @@
+variable "chart_version" {
+  description = "Chart argo-cd (10.20.0 = ArgoCD v3.6.3)"
+  type        = string
+}
+
+variable "apps_chart_version" {
+  type = string
+}
+
+variable "registry_owner" {
+  type = string
+}
+
+variable "registry_repo" {
+  type = string
+}
+
+variable "apps" {
+  description = "Applications de argocd_registry déployées (fichiers kubernetes/system/argocd/apps/<nom>.yml)"
+  type        = list(string)
+}

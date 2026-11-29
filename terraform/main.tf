@@ -108,3 +108,23 @@ resource "local_file" "ssh_config" {
     %{endfor~}
   EOT
 }
+
+module "argocd" {
+  source = "./modules/argocd"
+
+  chart_version      = "10.20.0"
+  apps_chart_version = "2.0.10"
+  registry_owner     = "theo-mrn"
+  registry_repo      = "argocd_registry"
+
+  apps = [
+    "sealed-secrets", "cert-manager", "cert-manager-extras", "prometheus-crds",
+    "cnpg", "plugin-barman-cloud", "kyverno",
+    "crowdsec", "crowdsec-secrets",
+    "traefik", "traefik-extras", "cloudflared",
+    "kourrier", "kourrier-extras",
+    "vtt",
+  ]
+
+  depends_on = [terraform_data.kubeconfig]
+}
