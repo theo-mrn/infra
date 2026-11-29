@@ -20,7 +20,8 @@ Toujours `./tf.sh` (terraform + identifiants du Trousseau macOS) :
 ```
 
 Identifiants attendus dans le Trousseau : `hostinger-api-token`, `ovh-application-key`,
-`ovh-application-secret`, `ovh-consumer-key`, `netbird-pat`
+`ovh-application-secret`, `ovh-consumer-key`, `netbird-pat`, `aws-tfstate-access-key`,
+`aws-tfstate-secret-key`
 (`security add-generic-password -a "$USER" -s <nom> -w`).
 
 `terraform.tfvars` (non versionné) : `netbird_admin_user_id = "<ID NetBird de ton compte>"`.
@@ -35,6 +36,7 @@ main.tf               imports, appels des modules, kubeconfig
 nodes.tf              inventaire des VPS
 cluster.auto.tfvars   membres du cluster
 providers.tf · variables.tf · outputs.tf · tf.sh
+state/                bucket S3 du state et utilisateur IAM (state local, sans secret)
 modules/
   hostinger-vps/      VPS Hostinger : réinstallation, script post-installation
   ovh-vps/            VPS OVH
@@ -79,4 +81,6 @@ Terraform refuse d'appliquer si sa propre clé (`~/.ssh/id_ed25519.pub`) n'y est
 - Détruire un `hostinger_vps` / `ovh_vps` **résilie le VPS** : `prevent_destroy` sur chacun.
 - Hostinger : le script post-installation reste minimal, leur WAF bloque tout script qui touche à sudoers ou sshd.
 - OVH : renseigner `image_id` ou `public_ssh_key` déclenche une réinstallation.
-- State local (`terraform.tfstate`, gitignoré) : contient le token k3s, à ne pas perdre.
+- State sur S3 (`afflair-infra-tfstate-a3acd6`, Paris), créé par `state/` : versionné (90 jours),
+  chiffré, verrou natif. Accès par l'utilisateur IAM `terraform-state`, limité à ce bucket.
+  Il contient des secrets (token k3s, setup key NetBird).

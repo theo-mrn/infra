@@ -1,5 +1,14 @@
 terraform {
-  required_version = ">= 1.9"
+  required_version = ">= 1.10"
+
+  # State sur S3 (créé par terraform/state/), versionné, verrou natif (.tflock)
+  backend "s3" {
+    bucket       = "afflair-infra-tfstate-a3acd6"
+    key          = "infra/terraform.tfstate"
+    region       = "eu-west-3"
+    encrypt      = true
+    use_lockfile = true
+  }
 
   # Versions figées : chez ces deux fournisseurs, recréer un VPS = le résilier.
   required_providers {

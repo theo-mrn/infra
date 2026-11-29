@@ -54,6 +54,7 @@ Firewall (ufw) : 80/443 et 51830/udp (NetBird) publics ; 22 et 6443 depuis le r�
 - Base VTT prod (CNPG) : archivage continu (WAL) et sauvegarde quotidienne vers Cloudflare R2,
   dump logique chiffré quotidien dans un second bucket R2.
 - Clés sealed-secrets : export chiffré (`tools/export-sealed-keys.sh`), copie sur iCloud.
+- State Terraform : S3 (Paris), versionné, chiffré, verrouillé.
 
 ## Particularités d'Ubuntu 26.04
 
