@@ -1,0 +1,64 @@
+import {
+  for_each = local.hostinger
+  to       = module.hostinger.hostinger_vps.this[each.key]
+  id       = each.value.id
+}
+
+import {
+  for_each = local.ovh
+  to       = module.ovh.ovh_vps.this[each.key]
+  id       = each.value.id
+}
+
+module "hostinger" {
+  source = "./modules/hostinger-vps"
+
+  vps            = local.hostinger
+  reinstall      = [for n in var.cluster_nodes : n if contains(keys(local.hostinger), n)]
+  ssh_public_key = local.ssh_public_key
+}
+
+module "ovh" {
+  source = "./modules/ovh-vps"
+
+  vps = local.ovh
+}
+
+resource "random_password" "k3s_token" {
+  length  = 48
+  special = false
+}
+
+module "node" {
+  source   = "./modules/k3s-node"
+  for_each = toset(var.cluster_nodes)
+
+  name         = each.key
+  ip           = local.nodes[each.key].ip
+  initial_user = local.nodes[each.key].initial_user
+  rebuilt_at   = try(module.hostinger.rebuilt_at[each.key], "sans-reinstallation")
+  peer_ips     = sort([for n in local.nodes : n.ip])
+  ssh_key      = var.ssh_key
+
+  role        = each.key == local.server ? "server" : "agent"
+  server_ip   = local.nodes[local.server].ip
+  token       = random_password.k3s_token.result
+  k3s_version = var.k3s_version
+  labels = [
+    "topology.kubernetes.io/region=${local.nodes[each.key].region}",
+    "topology.kubernetes.io/zone=${local.nodes[each.key].zone}",
+    "infra.afflair.app/provider=${local.nodes[each.key].provider}",
+  ]
+  taints = local.nodes[each.key].taints
+
+  depends_on = [module.hostinger, module.ovh]
+}
+
+# kubeconfig local (gitignoré), vers 127.0.0.1:6443 : voir l'output kubectl.
+resource "terraform_data" "kubeconfig" {
+  triggers_replace = module.node[local.server].k3s_id
+
+  provisioner "local-exec" {
+    command = "umask 077 && ssh -i ${pathexpand(var.ssh_key)} -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR ubuntu@${local.nodes[local.server].ip} sudo cat /etc/rancher/k3s/k3s.yaml > ${path.module}/kubeconfig.yml"
+  }
+}

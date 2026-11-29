@@ -1,0 +1,26 @@
+#!/bin/bash
+set -euo pipefail
+
+hostnamectl set-hostname ${hostname}
+
+cat > /etc/ssh/sshd_config.d/10-hardening.conf <<'EOF'
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+EOF
+sshd -t
+systemctl try-reload-or-restart ssh
+
+# Public : SSH, HTTP(S). Le reste (API k3s, kubelet, WireGuard) : nœuds et réseaux pods/services.
+ufw --force reset >/dev/null
+ufw default deny incoming
+ufw default allow outgoing
+ufw limit 22/tcp
+ufw allow 80/tcp
+ufw allow 443/tcp
+%{ for ip in peer_ips ~}
+ufw allow from ${ip}
+%{ endfor ~}
+ufw allow from 10.42.0.0/16
+ufw allow from 10.43.0.0/16
+ufw --force enable

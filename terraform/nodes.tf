@@ -1,0 +1,36 @@
+locals {
+  hostinger = {
+    master  = { id = "1346079", ip = "76.13.44.160", dc = 15, zone = "hostinger-dc15" }
+    worker  = { id = "1694825", ip = "217.65.146.24", dc = 15, zone = "hostinger-dc15" }
+    worker2 = { id = "1944095", ip = "179.198.197.71", dc = 25, zone = "hostinger-dc25-dus" }
+  }
+
+  ovh = {
+    sgp1 = { id = "vps-378416a0.vps.ovh.ca", ip = "51.79.145.2" }
+    sgp2 = { id = "vps-5f54c382.vps.ovh.ca", ip = "139.99.46.214" }
+  }
+
+  server = "master"
+
+  nodes = merge(
+    { for name, n in local.hostinger : name => {
+      ip           = n.ip
+      provider     = "hostinger"
+      initial_user = "root"
+      region       = "eu"
+      zone         = n.zone
+      taints       = tolist([])
+    } },
+    # Singapour (~160 ms) : rien n'y tourne sans toleration explicite.
+    { for name, n in local.ovh : name => {
+      ip           = n.ip
+      provider     = "ovh"
+      initial_user = "ubuntu"
+      region       = "ap-sg"
+      zone         = "ovh-sgp2"
+      taints       = tolist(["infra.afflair.app/region=ap-sg:NoSchedule"])
+    } },
+  )
+
+  ssh_public_key = trimspace(file(pathexpand("${var.ssh_key}.pub")))
+}

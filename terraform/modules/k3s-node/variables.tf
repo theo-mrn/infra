@@ -1,0 +1,56 @@
+variable "name" {
+  type = string
+}
+
+variable "ip" {
+  type = string
+}
+
+variable "initial_user" {
+  description = "Compte SSH disponible juste après installation (root chez Hostinger, ubuntu chez OVH)"
+  type        = string
+}
+
+variable "rebuilt_at" {
+  description = "Instant (unix) de la dernière réinstallation ; le changer relance le bootstrap"
+  type        = any # nombre, ou "sans-reinstallation" : le type est conservé dans le state
+}
+
+variable "peer_ips" {
+  description = "IP des nœuds autorisées par le firewall"
+  type        = list(string)
+}
+
+variable "ssh_key" {
+  type = string
+}
+
+variable "role" {
+  type = string
+
+  validation {
+    condition     = contains(["server", "agent"], var.role)
+    error_message = "role : server ou agent."
+  }
+}
+
+variable "server_ip" {
+  type = string
+}
+
+variable "token" {
+  type      = string
+  sensitive = true
+}
+
+variable "k3s_version" {
+  type = string
+}
+
+variable "labels" {
+  type = list(string)
+}
+
+variable "taints" {
+  type = list(string)
+}

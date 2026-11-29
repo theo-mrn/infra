@@ -1,0 +1,14 @@
+#!/bin/bash
+# Compte d'admin ubuntu : clé SSH et sudo sans mot de passe.
+set -euo pipefail
+
+id ubuntu >/dev/null 2>&1 || useradd --create-home --shell /bin/bash ubuntu
+usermod -aG sudo ubuntu
+install -d -m 700 -o ubuntu -g ubuntu /home/ubuntu/.ssh
+echo '${ssh_public_key}' > /home/ubuntu/.ssh/authorized_keys
+chown ubuntu:ubuntu /home/ubuntu/.ssh/authorized_keys
+chmod 600 /home/ubuntu/.ssh/authorized_keys
+
+echo 'ubuntu ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/90-ubuntu
+chmod 440 /etc/sudoers.d/90-ubuntu
+visudo -cf /etc/sudoers.d/90-ubuntu

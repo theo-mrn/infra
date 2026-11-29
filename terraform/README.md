@@ -1,0 +1,54 @@
+# terraform
+
+Les 5 VPS du cluster et k3s par-dessus.
+
+| Nœud | Fournisseur | IP | Rôle |
+|---|---|---|---|
+| master | Hostinger (DC 15) | 76.13.44.160 | k3s server |
+| worker | Hostinger (DC 15) | 217.65.146.24 | agent |
+| worker2 | Hostinger (DC 25, Düsseldorf) | 179.198.197.71 | agent |
+| sgp1 | OVH Singapour | 51.79.145.2 | agent, taint `infra.afflair.app/region=ap-sg:NoSchedule` |
+| sgp2 | OVH Singapour | 139.99.46.214 | agent, même taint |
+
+## Utilisation
+
+Toujours `./tf.sh` (terraform + identifiants du Trousseau macOS) :
+
+```bash
+./tf.sh plan
+./tf.sh apply
+```
+
+Identifiants attendus dans le Trousseau : `hostinger-api-token`, `ovh-application-key`,
+`ovh-application-secret`, `ovh-consumer-key` (`security add-generic-password -a "$USER" -s <nom> -w`).
+
+## Structure
+
+```
+main.tf               imports, appels des modules, kubeconfig
+nodes.tf              inventaire des VPS
+cluster.auto.tfvars   membres du cluster
+providers.tf · variables.tf · outputs.tf · tf.sh
+modules/
+  hostinger-vps/      VPS Hostinger : réinstallation, script post-installation
+  ovh-vps/            VPS OVH
+  k3s-node/           un nœud : bootstrap (compte ubuntu) → system (SSH, ufw) → k3s
+```
+
+## Ajouter un nœud
+
+Le déclarer dans `nodes.tf`, l'ajouter à `cluster_nodes`, puis `./tf.sh apply`.
+Un nœud Hostinger est **réinstallé** (disque effacé) ; un nœud OVH rejoint tel quel.
+Ne jamais retirer un nœud de `cluster_nodes`.
+
+## Accès
+
+- SSH : `ssh ubuntu@<ip>` (root et mots de passe refusés)
+- kubectl : `./tf.sh output kubectl` (tunnel SSH, l'API n'est ouverte qu'aux nœuds)
+
+## Pièges
+
+- Détruire un `hostinger_vps` / `ovh_vps` **résilie le VPS** : `prevent_destroy` sur chacun.
+- Hostinger : le script post-installation reste minimal, leur WAF bloque tout script qui touche à sudoers ou sshd.
+- OVH : renseigner `image_id` ou `public_ssh_key` déclenche une réinstallation.
+- State local (`terraform.tfstate`, gitignoré) : contient le token k3s, à ne pas perdre.

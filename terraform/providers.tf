@@ -1,0 +1,18 @@
+terraform {
+  required_version = ">= 1.9"
+
+  # Versions figées : chez ces deux fournisseurs, recréer un VPS = le résilier.
+  required_providers {
+    hostinger = { source = "hostinger/hostinger", version = "= 0.1.23" }
+    ovh       = { source = "ovh/ovh", version = "= 2.26.0" }
+    random    = { source = "hashicorp/random", version = "~> 3.7" }
+    time      = { source = "hashicorp/time", version = "~> 0.13" }
+  }
+}
+
+# Identifiants fournis par ./tf.sh (Trousseau macOS)
+provider "hostinger" {}
+
+provider "ovh" {
+  endpoint = "ovh-eu"
+}

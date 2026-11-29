@@ -2,7 +2,10 @@ kubeconfig.yml
 *.retry
 .vault_pass
 ansible/inventory/group_vars/all/vault.yml
-terraform/**/*.tfstate
-terraform/**/*.tfstate.backup
+terraform/**/terraform.tfstate*
 terraform/**/.terraform/
 terraform/**/terraform.tfvars
+terraform/**/.terraform.tfstate.lock.info
+terraform/**/kubeconfig.yml.tmp
+terraform/**/*.tfplan
+.DS_Store
