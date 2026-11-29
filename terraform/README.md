@@ -20,7 +20,13 @@ Toujours `./tf.sh` (terraform + identifiants du Trousseau macOS) :
 ```
 
 Identifiants attendus dans le Trousseau : `hostinger-api-token`, `ovh-application-key`,
-`ovh-application-secret`, `ovh-consumer-key` (`security add-generic-password -a "$USER" -s <nom> -w`).
+`ovh-application-secret`, `ovh-consumer-key`, `netbird-pat`
+(`security add-generic-password -a "$USER" -s <nom> -w`).
+
+`terraform.tfvars` (non versionné) : `netbird_admin_user_id = "<ID NetBird de ton compte>"`.
+
+`netbird-pat` est le token du service user NetBird `Terraform` : **expire au bout d'un an**,
+à renouveler dans la console NetBird (Users → Service Users).
 
 ## Structure
 
@@ -32,7 +38,8 @@ providers.tf · variables.tf · outputs.tf · tf.sh
 modules/
   hostinger-vps/      VPS Hostinger : réinstallation, script post-installation
   ovh-vps/            VPS OVH
-  k3s-node/           un nœud : bootstrap (compte ubuntu) → system (SSH, ufw) → k3s
+  netbird/            groupes, setup key, politique admins → k3s-nodes (SSH et API)
+  k3s-node/           un nœud : bootstrap (compte ubuntu) → netbird → system (SSH, ufw) → k3s
 ```
 
 ## Ajouter un nœud
@@ -43,8 +50,16 @@ Ne jamais retirer un nœud de `cluster_nodes`.
 
 ## Accès
 
-- SSH : `ssh ubuntu@<ip>` (root et mots de passe refusés)
-- kubectl : `./tf.sh output kubectl` (tunnel SSH, l'API n'est ouverte qu'aux nœuds)
+Par NetBird uniquement (client NetBird connecté sur le poste, compte dans le groupe `admins`) :
+
+- SSH : `ssh ubuntu@<nœud>.netbird.cloud` (root et mots de passe refusés)
+- kubectl : `export KUBECONFIG=$PWD/kubeconfig.yml` (`https://master.netbird.cloud:6443`)
+
+SSH et l'API k3s ne répondent plus sur les IP publiques. Seuls 80/443 et le port NetBird (51830/udp) y sont ouverts.
+
+**Si NetBird est indisponible** : le compte `ubuntu` n'a pas de mot de passe, la console web des
+hébergeurs ne suffit pas. Hostinger : réinitialiser le mot de passe root dans hPanel puis console
+du navigateur. OVH : redémarrer en mode rescue depuis l'espace client.
 
 ## Pièges
 
