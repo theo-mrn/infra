@@ -65,6 +65,8 @@ module "node" {
   ]
   taints = local.nodes[each.key].taints
 
+  netbird_setup_key = module.netbird.setup_key
+
   depends_on = [module.hostinger, module.ovh]
 }
 

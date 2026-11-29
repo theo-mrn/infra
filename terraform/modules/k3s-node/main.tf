@@ -86,6 +86,32 @@ resource "terraform_data" "system" {
   }
 }
 
+# Une fois par installation : rejoindre le réseau NetBird (groupe k3s-nodes, via la setup key).
+# Port WireGuard 51830 : 51820 est pris par flannel. DNS NetBird inutile sur un nœud.
+resource "terraform_data" "netbird" {
+  triggers_replace = terraform_data.bootstrap.id
+  depends_on       = [terraform_data.system]
+
+  connection {
+    host        = var.ip
+    user        = "ubuntu"
+    private_key = local.ssh_private_key
+  }
+
+  provisioner "file" {
+    content     = var.netbird_setup_key
+    destination = "/home/ubuntu/netbird.key"
+  }
+
+  provisioner "remote-exec" {
+    inline = [
+      "command -v netbird >/dev/null || curl -fsSL https://pkgs.netbird.io/install.sh | sudo sh",
+      "sudo netbird up --setup-key-file /home/ubuntu/netbird.key --hostname ${var.name} --wireguard-port 51830 --disable-dns",
+      "rm -f /home/ubuntu/netbird.key",
+    ]
+  }
+}
+
 resource "terraform_data" "k3s" {
   triggers_replace = [
     terraform_data.bootstrap.id,

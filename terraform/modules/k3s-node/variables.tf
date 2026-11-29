@@ -54,3 +54,8 @@ variable "labels" {
 variable "taints" {
   type = list(string)
 }
+
+variable "netbird_setup_key" {
+  type      = string
+  sensitive = true
+}

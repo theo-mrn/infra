@@ -23,6 +23,7 @@ ufw default allow outgoing
 ufw limit 22/tcp
 ufw allow 80/tcp
 ufw allow 443/tcp
+ufw allow 51830/udp # NetBird (connexions directes)
 %{ for ip in peer_ips ~}
 ufw allow from ${ip}
 %{ endfor ~}
