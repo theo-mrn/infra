@@ -17,7 +17,8 @@
 
 1. Hostinger : réinstaller Ubuntu 26.04 depuis hPanel avec le script post-installation
    `terraform-root-key`. OVH : réinstaller Ubuntu 26.04 avec la clé SSH du Mac.
-2. NetBird : supprimer l'ancien pair du nœud dans la console.
+2. NetBird : supprimer l'ancien pair du nœud dans la console. Sur le Mac, oublier l'ancienne
+   clé d'hôte (refusée par `accept-new` une fois changée) : `ssh-keygen -R <nœud>.netbird.cloud`.
 3. Rejouer le nœud :
    ```bash
    ./tf.sh apply -replace='module.node["<nœud>"].terraform_data.bootstrap'

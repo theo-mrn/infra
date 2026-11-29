@@ -87,3 +87,24 @@ resource "terraform_data" "kubeconfig" {
     command = local.kubeconfig_cmd
   }
 }
+
+# Config SSH locale, un bloc par nœud, par NetBird. Incluse depuis ~/.ssh/config
+# (ligne « Include ~/Developer/infra/terraform/ssh_config ») : `ssh master` et le menu sshs.
+resource "local_file" "ssh_config" {
+  filename        = "${path.module}/ssh_config"
+  file_permission = "0644"
+  content         = <<-EOT
+    # Généré par Terraform (terraform/main.tf) : ne pas modifier à la main.
+    # StrictHostKeyChecking accept-new : le pair NetBird est déjà authentifié par WireGuard,
+    # on accepte la clé d'hôte d'un nœud neuf ou réinstallé ; une clé qui change reste refusée.
+    %{for name in sort(keys(local.nodes))~}
+
+    Host ${name}
+        HostName ${name}.${local.netbird_domain}
+        User ubuntu
+        IdentityFile ${var.ssh_key}
+        IdentitiesOnly yes
+        StrictHostKeyChecking accept-new
+    %{endfor~}
+  EOT
+}

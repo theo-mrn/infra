@@ -8,6 +8,7 @@ terraform {
     netbird   = { source = "netbirdio/netbird", version = "= 0.0.11" }
     random    = { source = "hashicorp/random", version = "~> 3.7" }
     time      = { source = "hashicorp/time", version = "~> 0.13" }
+    local     = { source = "hashicorp/local", version = "~> 2.5" }
   }
 }
 

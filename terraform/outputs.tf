@@ -1,5 +1,6 @@
 output "ssh" {
-  value = { for name, n in local.nodes : name => "ssh ubuntu@${n.ip}" }
+  description = "SSH par NetBird (client NetBird connecté), alias définis dans ssh_config"
+  value       = { for name, n in local.nodes : name => "ssh ${name}" }
 }
 
 output "kubectl" {

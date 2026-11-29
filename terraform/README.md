@@ -52,7 +52,9 @@ Ne jamais retirer un nœud de `cluster_nodes`.
 
 Par NetBird uniquement (client NetBird connecté sur le poste, compte dans le groupe `admins`) :
 
-- SSH : `ssh ubuntu@<nœud>.netbird.cloud` (root et mots de passe refusés)
+- SSH : `ssh <nœud>` (alias générés dans `ssh_config`, inclus depuis `~/.ssh/config` par
+  `Include ~/Developer/infra/terraform/ssh_config`), ou `ssh ubuntu@<nœud>.netbird.cloud`.
+  Root et mots de passe refusés.
 - kubectl : `kubeconfig.yml` (contexte `afflair`, `https://master.netbird.cloud:6443`).
   À fusionner dans `~/.kube/config` après chaque régénération :
   `KUBECONFIG=~/.kube/config:$PWD/kubeconfig.yml kubectl config view --flatten > /tmp/kc && mv /tmp/kc ~/.kube/config`

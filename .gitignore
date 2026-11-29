@@ -9,3 +9,4 @@ terraform/**/.terraform.tfstate.lock.info
 terraform/**/kubeconfig.yml.tmp
 terraform/**/*.tfplan
 .DS_Store
+terraform/ssh_config

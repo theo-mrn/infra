@@ -20,7 +20,7 @@ Trousseau macOS (liste dans [terraform/README.md](terraform/README.md)).
 ```bash
 cd terraform && ./tf.sh plan          # état de l'infra
 kubectl --context afflair get nodes   # le cluster, par NetBird
-ssh ubuntu@master.netbird.cloud       # un nœud, par NetBird
+ssh master                            # un nœud, par NetBird (alias de terraform/ssh_config)
 ```
 
 SSH et l'API k3s ne sont joignables que par NetBird ; seuls 80/443 sont publics.
