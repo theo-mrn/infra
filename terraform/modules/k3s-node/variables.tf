@@ -65,3 +65,13 @@ variable "api_names" {
   type        = list(string)
   default     = []
 }
+
+variable "netbird_host" {
+  description = "Nom du nœud sur NetBird : adresse SSH une fois le nœud inscrit"
+  type        = string
+}
+
+variable "netbird_range" {
+  description = "Réseau NetBird autorisé sur SSH et l'API k3s"
+  type        = string
+}

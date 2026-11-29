@@ -5,6 +5,7 @@ locals {
 
   system_script = templatefile("${path.module}/templates/system.sh.tftpl", {
     hostname         = var.name
+    netbird_range    = var.netbird_range
     peer_ips         = var.peer_ips
     apparmor_profile = file("${path.module}/templates/apparmor-cri-containerd")
   })
@@ -69,9 +70,10 @@ resource "terraform_data" "bootstrap" {
 
 resource "terraform_data" "system" {
   triggers_replace = [terraform_data.bootstrap.id, sha256(local.system_script)]
+  depends_on       = [terraform_data.netbird]
 
   connection {
-    host        = var.ip
+    host        = var.netbird_host
     user        = "ubuntu"
     private_key = local.ssh_private_key
   }
@@ -86,11 +88,10 @@ resource "terraform_data" "system" {
   }
 }
 
-# Une fois par installation : rejoindre le réseau NetBird (groupe k3s-nodes, via la setup key).
+# Une fois par installation, encore par l'IP publique : rejoindre le réseau NetBird (groupe k3s-nodes, via la setup key).
 # Port WireGuard 51830 : 51820 est pris par flannel. DNS NetBird inutile sur un nœud.
 resource "terraform_data" "netbird" {
   triggers_replace = terraform_data.bootstrap.id
-  depends_on       = [terraform_data.system]
 
   connection {
     host        = var.ip
@@ -121,7 +122,7 @@ resource "terraform_data" "k3s" {
   depends_on = [terraform_data.system]
 
   connection {
-    host        = var.ip
+    host        = var.netbird_host
     user        = "ubuntu"
     private_key = local.ssh_private_key
   }

@@ -49,6 +49,7 @@ module "node" {
 
   name         = each.key
   ip           = local.nodes[each.key].ip
+  netbird_host = "${each.key}.${local.netbird_domain}"
   initial_user = local.nodes[each.key].initial_user
   rebuilt_at   = try(module.hostinger.rebuilt_at[each.key], "sans-reinstallation")
   peer_ips     = sort([for n in local.nodes : n.ip])
@@ -67,6 +68,7 @@ module "node" {
   taints = local.nodes[each.key].taints
 
   netbird_setup_key = module.netbird.setup_key
+  netbird_range     = local.netbird_range
 
   depends_on = [module.hostinger, module.ovh]
 }
@@ -76,6 +78,6 @@ resource "terraform_data" "kubeconfig" {
   triggers_replace = module.node[local.server].k3s_id
 
   provisioner "local-exec" {
-    command = "umask 077 && ssh -i ${pathexpand(var.ssh_key)} -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR ubuntu@${local.nodes[local.server].ip} sudo cat /etc/rancher/k3s/k3s.yaml | sed 's#https://127.0.0.1:6443#https://${local.api_host}:6443#' > ${path.module}/kubeconfig.yml"
+    command = "umask 077 && ssh -i ${pathexpand(var.ssh_key)} -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR ubuntu@${local.api_host} sudo cat /etc/rancher/k3s/k3s.yaml | sed 's#https://127.0.0.1:6443#https://${local.api_host}:6443#' > ${path.module}/kubeconfig.yml"
   }
 }

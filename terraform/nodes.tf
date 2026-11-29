@@ -12,8 +12,10 @@ locals {
 
   server = "master"
 
-  # Nom du master sur NetBird (DNS du compte) : adresse de l'API k3s pour kubectl
-  api_host = "${local.server}.netbird.cloud"
+  # Réseau NetBird du compte et noms DNS des nœuds sur ce réseau
+  netbird_range  = "100.111.0.0/16"
+  netbird_domain = "netbird.cloud"
+  api_host       = "${local.server}.${local.netbird_domain}"
 
   nodes = merge(
     { for name, n in local.hostinger : name => {
