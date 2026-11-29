@@ -23,4 +23,5 @@ kubectl --context afflair get nodes   # le cluster, par NetBird
 ssh master                            # un nœud, par NetBird (alias de terraform/ssh_config)
 ```
 
-SSH et l'API k3s ne sont joignables que par NetBird ; seuls 80/443 sont publics.
+SSH et l'API k3s ne sont joignables que par NetBird. Aucun port TCP public : le trafic web
+arrive par le tunnel Cloudflare.

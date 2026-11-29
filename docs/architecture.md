@@ -33,13 +33,14 @@ toutes les Applications de l'ancien cluster.
 
 | Flux | Chemin |
 |---|---|
-| Utilisateurs de VTT | Cloudflare → tunnel cloudflared → Traefik (entrée `tunnel`) → services |
-| Autres sites publics | 80/443 → Traefik (épinglé sur master, `externalTrafficPolicy: Local`) |
+| Trafic web public | Cloudflare → tunnel cloudflared (connexion sortante) → Traefik (entrée `tunnel`, service `traefik-internal`) → services |
 | Administration (SSH, API k3s) | NetBird uniquement, groupe `admins` → `k3s-nodes`, TCP 22 et 6443 |
 | Entre nœuds | IP publiques, chiffré par flannel `wireguard-native` (UDP 51820) |
 
-Firewall (ufw) : 80/443 et 51830/udp (NetBird) publics ; 22 et 6443 depuis le réseau NetBird
-(`100.111.0.0/16`) ; tout le reste réservé aux IP des nœuds et aux réseaux pods/services.
+Aucun port TCP public. Traefik est en `ClusterIP` : pas de 80/443, de NodePort ni de sonde de
+santé sur les nœuds (ces ports Kubernetes passent avant ufw). Firewall (ufw) : 51830/udp
+(NetBird) public ; 22 et 6443 depuis le réseau NetBird (`100.111.0.0/16`) ; tout le reste
+réservé aux IP des nœuds et aux réseaux pods/services.
 
 ## Sécurité des nœuds
 

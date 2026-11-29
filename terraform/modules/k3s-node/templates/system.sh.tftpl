@@ -67,15 +67,14 @@ cat > /etc/apparmor.d/cri-containerd.apparmor.d <<'EOF'
 ${apparmor_profile}EOF
 apparmor_parser -r -W /etc/apparmor.d/cri-containerd.apparmor.d
 
-# Public : HTTP(S). SSH et API k3s : réseau NetBird seulement. Le reste (kubelet,
+# Aucun port TCP public : le trafic web arrive par le tunnel Cloudflare (connexion sortante).
+# SSH et API k3s : réseau NetBird seulement. Public : NetBird (UDP). Le reste (kubelet,
 # WireGuard flannel) : nœuds et réseaux pods/services.
 ufw --force reset >/dev/null
 ufw default deny incoming
 ufw default allow outgoing
 ufw allow from ${netbird_range} to any port 22 proto tcp
 ufw allow from ${netbird_range} to any port 6443 proto tcp
-ufw allow 80/tcp
-ufw allow 443/tcp
 ufw allow 51830/udp # NetBird (connexions directes)
 %{ for ip in peer_ips ~}
 ufw allow from ${ip}
