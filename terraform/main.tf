@@ -55,6 +55,8 @@ module "node" {
   peer_ips     = sort([for n in local.nodes : n.ip])
   ssh_key      = var.ssh_key
 
+  ssh_authorized_keys = local.ssh_authorized_keys
+
   role        = each.key == local.server ? "server" : "agent"
   api_names   = [local.api_host]
   server_ip   = local.nodes[local.server].ip

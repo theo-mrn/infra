@@ -6,6 +6,7 @@ locals {
   system_script = templatefile("${path.module}/templates/system.sh.tftpl", {
     hostname         = var.name
     netbird_range    = var.netbird_range
+    authorized_keys  = var.ssh_authorized_keys
     peer_ips         = var.peer_ips
     apparmor_profile = file("${path.module}/templates/apparmor-cri-containerd")
   })
@@ -71,6 +72,13 @@ resource "terraform_data" "bootstrap" {
 resource "terraform_data" "system" {
   triggers_replace = [terraform_data.bootstrap.id, sha256(local.system_script)]
   depends_on       = [terraform_data.netbird]
+
+  lifecycle {
+    precondition {
+      condition     = contains([for k in var.ssh_authorized_keys : split(" ", k)[1]], split(" ", local.ssh_public_key)[1])
+      error_message = "La clé utilisée par Terraform (${var.ssh_key}.pub) doit rester dans ssh_keys/, sinon il ne pourra plus se connecter."
+    }
+  }
 
   connection {
     host        = var.netbird_host

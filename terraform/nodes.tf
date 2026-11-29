@@ -38,4 +38,10 @@ locals {
   )
 
   ssh_public_key = trimspace(file(pathexpand("${var.ssh_key}.pub")))
+
+  # Clés autorisées sur le compte ubuntu : un fichier par clé dans ssh_keys/, libellé = nom du fichier
+  ssh_authorized_keys = [
+    for f in sort(fileset("${path.module}/ssh_keys", "*.pub")) :
+    join(" ", concat(slice(split(" ", trimspace(file("${path.module}/ssh_keys/${f}"))), 0, 2), [trimsuffix(f, ".pub")]))
+  ]
 }

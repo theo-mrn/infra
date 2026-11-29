@@ -75,3 +75,8 @@ variable "netbird_range" {
   description = "Réseau NetBird autorisé sur SSH et l'API k3s"
   type        = string
 }
+
+variable "ssh_authorized_keys" {
+  description = "Clés publiques autorisées sur le compte ubuntu"
+  type        = list(string)
+}
