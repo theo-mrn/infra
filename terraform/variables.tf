@@ -23,3 +23,9 @@ variable "netbird_admin_user_id" {
   description = "ID NetBird de ton compte (terraform.tfvars, non versionné)"
   type        = string
 }
+
+variable "argocd_oidc_client_secret" {
+  description = "Secret du client OIDC ArgoCD dans Pocket ID (Trousseau, fourni par ./tf.sh)"
+  type        = string
+  sensitive   = true
+}

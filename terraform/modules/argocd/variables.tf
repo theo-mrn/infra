@@ -19,3 +19,16 @@ variable "apps" {
   description = "Applications de argocd_registry déployées (fichiers kubernetes/system/argocd/apps/<nom>.yml)"
   type        = list(string)
 }
+
+variable "oidc_issuer" {
+  type = string
+}
+
+variable "oidc_client_id" {
+  type = string
+}
+
+variable "oidc_client_secret" {
+  type      = string
+  sensitive = true
+}

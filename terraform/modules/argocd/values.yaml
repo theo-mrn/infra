@@ -1,4 +1,23 @@
-# Pas d'ingress ni de SSO : on accède à ArgoCD par kubectl (port-forward), via NetBird.
+# UI interne : https://argocd.cluster.afflair.app, joignable seulement depuis le réseau
+# NetBird (admins). Traefik (entrée websecure, non exposée) fait le TLS avec un certificat
+# de l'autorité interne ; ArgoCD sert donc en HTTP derrière lui.
+# SSO : Pocket ID (oidc.config, construit dans main.tf) ; groupe admins => role:admin.
+global:
+  domain: argocd.cluster.afflair.app
+
+configs:
+  params:
+    server.insecure: true
+  cm:
+    # Pas de compte local : connexion par Pocket ID uniquement. Secours : kubectl (NetBird).
+    admin.enabled: false
+  rbac:
+    # Aucun droit par défaut : seuls les membres du groupe Pocket ID admins entrent.
+    policy.default: ""
+    policy.csv: |
+      g, admins, role:admin
+    scopes: "[groups]"
+
 dex:
   enabled: false
 
@@ -11,6 +30,19 @@ server:
   resources:
     requests: { cpu: 50m, memory: 64Mi }
     limits: { cpu: 500m, memory: 256Mi }
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    annotations:
+      traefik.ingress.kubernetes.io/router.entrypoints: websecure
+      traefik.ingress.kubernetes.io/router.middlewares: traefik-tailnet-only@kubernetescrd,traefik-security-headers@kubernetescrd
+    tls: true
+  certificate:
+    enabled: true
+    issuer:
+      group: cert-manager.io
+      kind: ClusterIssuer
+      name: internal-ca
 
 repoServer:
   resources:

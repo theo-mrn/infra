@@ -14,7 +14,35 @@ resource "helm_release" "argocd" {
   repository       = "https://argoproj.github.io/argo-helm"
   chart            = "argo-cd"
   version          = var.chart_version
-  values           = [file("${path.module}/values.yaml")]
+  values = [
+    file("${path.module}/values.yaml"),
+    yamlencode({
+      configs = {
+        cm = {
+          "oidc.config" = yamlencode({
+            name            = "Pocket ID"
+            issuer          = var.oidc_issuer
+            clientID        = var.oidc_client_id
+            clientSecret    = format("$%s:clientSecret", kubernetes_secret_v1.oidc.metadata[0].name)
+            requestedScopes = ["openid", "profile", "email", "groups"]
+            # Pocket ID est servi avec un certificat de l'autorité interne du cluster
+            rootCA = file("${path.module}/internal-ca.crt")
+          })
+        }
+      }
+    }),
+  ]
+}
+
+# Secret du client OIDC, référencé par oidc.config ($<secret>:<clé>). Le label part-of
+# est exigé par ArgoCD pour lire un Secret autre que argocd-secret.
+resource "kubernetes_secret_v1" "oidc" {
+  metadata {
+    name      = "argocd-oidc-pocket-id"
+    namespace = "argocd"
+    labels    = { "app.kubernetes.io/part-of" = "argocd" }
+  }
+  data = { clientSecret = var.oidc_client_secret }
 }
 
 # Accès en lecture seule au dépôt privé des Applications (deploy key GitHub).

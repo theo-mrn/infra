@@ -130,13 +130,18 @@ module "argocd" {
   registry_owner     = "theo-mrn"
   registry_repo      = "argocd_registry"
 
+  # SSO par Pocket ID (client OIDC "ArgoCD", groupe admins => role:admin)
+  oidc_issuer        = "https://auth.cluster.afflair.app"
+  oidc_client_id     = "5c9a06db-c70a-4254-8ff6-b235fed0c453"
+  oidc_client_secret = var.argocd_oidc_client_secret
+
   apps = [
     "sealed-secrets", "cert-manager", "cert-manager-extras", "prometheus-crds",
     "cnpg", "plugin-barman-cloud", "kyverno", "kured",
     "crowdsec", "crowdsec-secrets",
     "traefik", "traefik-extras", "cloudflared",
     "kourrier", "kourrier-extras",
-    "coredns",
+    "coredns", "pocket-id",
     "vtt",
   ]
 
