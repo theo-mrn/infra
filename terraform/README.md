@@ -53,13 +53,24 @@ Ne jamais retirer un nœud de `cluster_nodes`.
 Par NetBird uniquement (client NetBird connecté sur le poste, compte dans le groupe `admins`) :
 
 - SSH : `ssh ubuntu@<nœud>.netbird.cloud` (root et mots de passe refusés)
-- kubectl : `export KUBECONFIG=$PWD/kubeconfig.yml` (`https://master.netbird.cloud:6443`)
+- kubectl : `kubeconfig.yml` (contexte `afflair`, `https://master.netbird.cloud:6443`).
+  À fusionner dans `~/.kube/config` après chaque régénération :
+  `KUBECONFIG=~/.kube/config:$PWD/kubeconfig.yml kubectl config view --flatten > /tmp/kc && mv /tmp/kc ~/.kube/config`
 
 SSH et l'API k3s ne répondent plus sur les IP publiques. Seuls 80/443 et le port NetBird (51830/udp) y sont ouverts.
 
 **Si NetBird est indisponible** : le compte `ubuntu` n'a pas de mot de passe, la console web des
 hébergeurs ne suffit pas. Hostinger : réinitialiser le mot de passe root dans hPanel puis console
 du navigateur. OVH : redémarrer en mode rescue depuis l'espace client.
+
+## Clés SSH
+
+Un fichier `.pub` par clé autorisée dans `ssh_keys/` (libellé = nom du fichier) : ajouter ou
+supprimer un fichier puis `./tf.sh apply` met à jour `authorized_keys` sur tous les nœuds.
+Terraform refuse d'appliquer si sa propre clé (`~/.ssh/id_ed25519.pub`) n'y est plus.
+
+- `macbook` : poste principal, utilisée par Terraform
+- `secours` : clé de secours, rangée dans l'app Mots de passe (« Clé SSH de secours – cluster »)
 
 ## Pièges
 
