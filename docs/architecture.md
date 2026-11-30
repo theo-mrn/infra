@@ -30,8 +30,8 @@ ArgoCD (module argocd)       chart Helm, deploy key, Application racine (liste d
 ```
 
 L'Application racine est créée par Terraform et ne lit que les fichiers listés dans
-`terraform/main.tf`. Le `root.yml` d'argocd_registry n'est **pas** appliqué : il redéploierait
-toutes les Applications de l'ancien cluster.
+`terraform/main.tf` : un fichier ajouté dans `argocd/apps/` d'argocd_registry n'est déployé
+qu'une fois ajouté à cette liste.
 
 ## Réseau
 

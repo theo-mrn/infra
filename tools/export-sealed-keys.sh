@@ -19,7 +19,7 @@ unset PASS2
 GPG=(gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3)
 
 echo "== 1/2 Export"
-kubectl --context default -n kube-system get secret \
+kubectl --context theomorin -n kube-system get secret \
   -l sealedsecrets.bitnami.com/sealed-secrets-key -o yaml \
   | "${GPG[@]}" --symmetric --cipher-algo AES256 --output "$OUT" 3< <(printf '%s' "$PASS")
 chmod 600 "$OUT"
