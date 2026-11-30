@@ -38,9 +38,9 @@ module "netbird" {
   source = "./modules/netbird"
 
   # Ports (des conteneurs) joignables depuis les admins par NetBird : 5432 Postgres,
-  # 443 Traefik websecure, qui sert les dashboards internes *.cluster.afflair.app.
+  # 443 Traefik websecure, qui sert les dashboards internes *.cluster.theomorin.com.
   service_ports    = ["5432", "443"]
-  internal_domains = ["cluster.afflair.app"]
+  internal_domains = ["cluster.theomorin.com"]
   service_routers  = { for name, p in data.netbird_peer.service_router : name => p.id }
 }
 
@@ -131,7 +131,7 @@ module "argocd" {
   registry_repo      = "argocd_registry"
 
   # SSO par Pocket ID (client OIDC "ArgoCD", groupe admins => role:admin)
-  oidc_issuer        = "https://auth.cluster.afflair.app"
+  oidc_issuer        = "https://auth.cluster.theomorin.com"
   oidc_client_id     = "5c9a06db-c70a-4254-8ff6-b235fed0c453"
   oidc_client_secret = var.argocd_oidc_client_secret
 

@@ -144,7 +144,7 @@ resource "netbird_policy" "admins_to_cluster_dns" {
 }
 
 # Seules ces zones partent vers CoreDNS, le reste ne change pas : cluster.local (Services)
-# et les noms internes *.cluster.afflair.app, que CoreDNS résout vers Traefik (coredns-custom,
+# et les noms internes *.cluster.theomorin.com, que CoreDNS résout vers Traefik (coredns-custom,
 # dépôt argocd_registry). Pour les admins, ces noms masquent le DNS public.
 resource "netbird_nameserver_group" "cluster" {
   name                   = "CoreDNS k3s"

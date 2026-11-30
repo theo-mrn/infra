@@ -20,7 +20,7 @@ Terraform (terraform/)
   NetBird                    groupes, setup key, politique d'accès
   par nœud (k3s-node)        bootstrap → netbird → system → k3s
   NetBird (suite)            Network k3s (relais des Services), DNS cluster.local et
-                             cluster.afflair.app → CoreDNS
+                             cluster.theomorin.com → CoreDNS
 ArgoCD (module argocd)       chart Helm, deploy key, Application racine (liste dans main.tf),
                              UI interne, SSO Pocket ID
   briques                    sealed-secrets, cert-manager, CNPG + barman, Traefik,
@@ -39,7 +39,7 @@ toutes les Applications de l'ancien cluster.
 |---|---|
 | Trafic web public | Cloudflare → tunnel cloudflared (connexion sortante) → Traefik (entrée `tunnel`, service `traefik-internal`) → services |
 | Administration (SSH, API k3s) | NetBird uniquement, groupe `admins` → `k3s-nodes`, TCP 22 et 6443 |
-| Outils internes (`*.cluster.afflair.app`) | NetBird `admins` → relais master/worker → Traefik, entrée `websecure` (443) → services |
+| Outils internes (`*.cluster.theomorin.com`) | NetBird `admins` → relais master/worker → Traefik, entrée `websecure` (443) → services |
 | Services du cluster (bases…) | NetBird `admins` → relais master/worker → Service ClusterIP, ports de `service_ports` (`terraform/main.tf`) |
 | Exit node VPN perso | NetBird `admins` → worker2 → Internet (voir plus bas) |
 | Entre nœuds | IP publiques, chiffré par flannel `wireguard-native` (UDP 51820) |
@@ -58,8 +58,8 @@ voit donc que la seconde. Les ports autorisés (`service_ports`) sont ceux **des
 pas des Services (un Service 80 → conteneur 8080 : ouvrir 8080). Aujourd'hui : 5432 (Postgres)
 et 443 (Traefik `websecure`, qui sert tous les outils internes).
 
-**Noms.** Le client NetBird des `admins` envoie `cluster.local` et `cluster.afflair.app` à
-CoreDNS (`10.43.0.10`). CoreDNS résout tout `*.cluster.afflair.app` vers Traefik (ConfigMap
+**Noms.** Le client NetBird des `admins` envoie `cluster.local` et `cluster.theomorin.com` à
+CoreDNS (`10.43.0.10`). CoreDNS résout tout `*.cluster.theomorin.com` vers Traefik (ConfigMap
 `coredns-custom`, argocd_registry), pour les `admins` comme pour les pods. Ces noms ne
 doivent pas exister dans le DNS public.
 
@@ -67,29 +67,37 @@ doivent pas exister dans le DNS public.
 arrive par l'entrée `tunnel`. Une app branchée sur `websecure` est donc interne. Le middleware
 `traefik/tailnet-only` le vérifie une seconde fois (404 sinon).
 
-**Certificats.** ClusterIssuer `internal-ca` (cert-manager). Le certificat de l'autorité est à
-approuver sur chaque appareil, sans quoi les passkeys sont refusées :
-```bash
-kubectl -n cert-manager get secret internal-ca -o jsonpath='{.data.tls\.crt}' | base64 -d > internal-ca.crt
-sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain internal-ca.crt
-```
+**Certificats.** Un certificat joker Let's Encrypt `*.cluster.theomorin.com`
+(`traefik/cluster-wildcard.yml`), certificat par défaut de Traefik (`TLSStore default`) :
+reconnu par tous les appareils, rien à installer, et une route n'a pas à déclarer de
+certificat. Émis par le ClusterIssuer `letsencrypt-dns`, validation DNS-01 chez Cloudflare (jeton
+limité à la zone `theomorin.com`, scellé dans `cert-manager/sealed-cloudflare-token.yml`) :
+aucun service n'est exposé pour la validation. Renouvelé seul par cert-manager.
+La réécriture CoreDNS ne prend qu'un niveau de nom sans tiret bas, pour que
+`_acme-challenge.cluster.theomorin.com` parte vers le DNS public pendant la validation.
+L'autorité interne `internal-ca` ne sert plus qu'aux échanges internes (tunnel Cloudflare →
+Traefik, CrowdSec).
 
-**Identité.** Pocket ID (`https://auth.cluster.afflair.app`, namespace `auth`, base CNPG
+**Identité.** Pocket ID (`https://auth.cluster.theomorin.com`, namespace `auth`, base CNPG
 `auth-pg`) : fournisseur OIDC, connexion par passkey uniquement, groupe `admins`.
-- Apps avec OIDC (ArgoCD, Grafana…) : un client Pocket ID par app, en client confidentiel. Le
-  certificat `internal-ca` est à donner à l'app pour qu'elle joigne l'émetteur. ArgoCD : groupe
+- Apps avec OIDC (ArgoCD, Grafana…) : un client Pocket ID par app, en client confidentiel.
+  L'app joint l'émetteur par son nom (CoreDNS → Traefik), avec un certificat public. ArgoCD : groupe
   `admins` → `role:admin`, aucun droit par défaut, compte local désactivé.
 - Apps sans login : middleware Traefik `auth/sso` (oauth2-proxy, client Pocket ID `SSO`),
-  cookie partagé sur `.cluster.afflair.app` (24 h), identité transmise dans
-  `X-Auth-Request-*`. Retour de connexion sur `sso.cluster.afflair.app`.
+  cookie partagé sur `.cluster.theomorin.com` (24 h), identité transmise dans
+  `X-Auth-Request-*`. Retour de connexion sur `sso.cluster.theomorin.com`.
 
 **Ajouter un outil interne** : un Ingress (ou IngressRoute) sur `websecure`, middlewares
-`traefik-tailnet-only` puis `auth-sso` (sauf app en OIDC), certificat `internal-ca` pour
-`<app>.cluster.afflair.app`. Ni DNS, ni port NetBird à ajouter.
+`traefik-tailnet-only` puis `auth-sso` (sauf app en OIDC), hôte `<app>.cluster.theomorin.com`.
+Ni certificat, ni DNS, ni port NetBird à ajouter.
 
 **Pièges.**
 - Un client Pocket ID « restreint aux groupes » sans groupe autorisé refuse tout le monde.
 - oauth2-proxy refuse un email non vérifié : le marquer vérifié dans Pocket ID.
+- Les passkeys sont liées au domaine de Pocket ID : changer `APP_URL` les rend inutilisables.
+  Se reconnecter avec un lien à usage unique
+  (`kubectl -n auth exec deploy/pocket-id -- /app/pocket-id one-time-access-token <utilisateur>`),
+  puis enregistrer une nouvelle passkey.
 - Le relais masquerade : un pod voit l'IP du nœud relais, et k3s accepte toujours le trafic du
   nœud vers ses propres pods. Les NetworkPolicies ne protègent pas d'un `admins` dont le pod
   cible tourne sur master ou worker.

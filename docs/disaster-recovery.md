@@ -46,25 +46,24 @@
    Helm), sa deploy key GitHub et l'Application racine, qui déploie les Applications listées
    dans `terraform/main.tf`. Les Applications se raccrochent les unes aux autres par leurs
    retries ; compter une dizaine de minutes.
-5. **Pocket ID** repart vide : suivre « Pocket ID est perdu » ci-dessous. L'autorité
-   `internal-ca` est nouvelle elle aussi : la réapprouver sur les appareils, et remplacer le
-   certificat public dans `terraform/modules/argocd/internal-ca.crt` et
-   `argocd_registry/kubernetes/system/oauth2-proxy/internal-ca.yml`.
+5. **Pocket ID** repart vide : suivre « Pocket ID est perdu » ci-dessous. Le certificat joker
+   est réémis tout seul par Let's Encrypt (jeton Cloudflare scellé, donc restauré avec les clés
+   sealed-secrets) ; rien à installer sur les appareils.
 
 ## Pocket ID est perdu
 
 Accès de secours pendant ce temps : `kubectl` (par NetBird) ; le compte local d'ArgoCD est
 désactivé (`admin.enabled`, `terraform/modules/argocd/values.yaml`).
 
-1. `https://auth.cluster.afflair.app/setup` : recréer le compte et sa passkey.
+1. `https://auth.cluster.theomorin.com/setup` : recréer le compte et sa passkey.
 2. Recréer le groupe `admins`, y mettre le compte ; marquer l'email vérifié (sinon
    oauth2-proxy refuse la connexion).
 3. Recréer les clients OIDC, chacun avec le groupe `admins` dans ses groupes autorisés :
-   - `ArgoCD` : callback `https://argocd.cluster.afflair.app/auth/callback`. Reporter le
+   - `ArgoCD` : callback `https://argocd.cluster.theomorin.com/auth/callback`. Reporter le
      nouveau Client ID dans `terraform/main.tf` (`oidc_client_id`), le secret dans le Trousseau
      (`security add-generic-password -U -s pocket-id-argocd-client-secret -a argocd -w`), puis
      `./tf.sh apply`.
-   - `SSO` (oauth2-proxy) : callback `https://sso.cluster.afflair.app/oauth2/callback`, PKCE
+   - `SSO` (oauth2-proxy) : callback `https://sso.cluster.theomorin.com/oauth2/callback`, PKCE
      activé. Resceller `oauth2-proxy/sealed-secret.yml` dans argocd_registry (clés `client-id`,
      `client-secret`, `cookie-secret`).
 
@@ -77,9 +76,10 @@ désactivé (`admin.enabled`, `terraform/modules/argocd/values.yaml`).
   console AWS ou un autre poste) dans `aws-tfstate-access-key` / `aws-tfstate-secret-key`.
   `pocket-id-argocd-client-secret` ne se relit pas dans Pocket ID : en générer un nouveau
   (client `ArgoCD`), le ranger, puis `./tf.sh apply`.
-- Approuver l'autorité `internal-ca` sur le nouveau Mac (commande dans
-  [architecture](architecture.md#accès-interne-et-authentification)), et vérifier que
-  `/etc/hosts` ne force aucun nom `*.cluster.afflair.app`.
+- `cloudflare-dns-theomorin-token` (jeton Cloudflare « Edit zone DNS » de `theomorin.com`) :
+  seulement pour resceller `cert-manager/sealed-cloudflare-token.yml` dans argocd_registry ;
+  le cluster a déjà le sien.
+- Vérifier que `/etc/hosts` ne force aucun nom `*.cluster.theomorin.com`.
 - Le state est sur S3 : `./tf.sh init` puis `./tf.sh plan` doit répondre « No changes ».
 
 ## Le state Terraform est abîmé

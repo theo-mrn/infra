@@ -1,9 +1,9 @@
-# UI interne : https://argocd.cluster.afflair.app, joignable seulement depuis le réseau
-# NetBird (admins). Traefik (entrée websecure, non exposée) fait le TLS avec un certificat
-# de l'autorité interne ; ArgoCD sert donc en HTTP derrière lui.
+# UI interne : https://argocd.cluster.theomorin.com, joignable seulement depuis le réseau
+# NetBird (admins). Traefik (entrée websecure, non exposée) fait le TLS avec son certificat
+# joker *.cluster.theomorin.com ; ArgoCD sert donc en HTTP derrière lui.
 # SSO : Pocket ID (oidc.config, construit dans main.tf) ; groupe admins => role:admin.
 global:
-  domain: argocd.cluster.afflair.app
+  domain: argocd.cluster.theomorin.com
 
 configs:
   params:
@@ -36,13 +36,6 @@ server:
     annotations:
       traefik.ingress.kubernetes.io/router.entrypoints: websecure
       traefik.ingress.kubernetes.io/router.middlewares: traefik-tailnet-only@kubernetescrd,traefik-security-headers@kubernetescrd
-    tls: true
-  certificate:
-    enabled: true
-    issuer:
-      group: cert-manager.io
-      kind: ClusterIssuer
-      name: internal-ca
 
 repoServer:
   resources:

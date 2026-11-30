@@ -25,8 +25,6 @@ resource "helm_release" "argocd" {
             clientID        = var.oidc_client_id
             clientSecret    = format("$%s:clientSecret", kubernetes_secret_v1.oidc.metadata[0].name)
             requestedScopes = ["openid", "profile", "email", "groups"]
-            # Pocket ID est servi avec un certificat de l'autorité interne du cluster
-            rootCA = file("${path.module}/internal-ca.crt")
           })
         }
       }

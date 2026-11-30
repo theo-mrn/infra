@@ -46,7 +46,7 @@ modules/
   netbird/            groupes, setup key, politiques admins → nœuds (SSH, API) et → Services,
                       Network k3s (Services et pods, relayés par les nœuds), DNS vers CoreDNS
   argocd/             ArgoCD (chart Helm), deploy key argocd_registry, Application racine,
-                      UI interne argocd.cluster.afflair.app, SSO Pocket ID
+                      UI interne argocd.cluster.theomorin.com, SSO Pocket ID
   k3s-node/           un nœud : bootstrap (compte ubuntu) → netbird → system (SSH, ufw,
                       garde de l'exit node) → k3s
 ```
@@ -70,7 +70,7 @@ Par NetBird uniquement (client NetBird connecté sur le poste, compte dans le gr
 
 - Services du cluster : par leur nom (`<service>.<namespace>.svc.cluster.local`), sur les ports
   de `service_ports` (`main.tf`, ports des conteneurs).
-- Outils internes : `https://<app>.cluster.afflair.app`, connexion Pocket ID
+- Outils internes : `https://<app>.cluster.theomorin.com`, connexion Pocket ID
   ([architecture](../docs/architecture.md#accès-interne-et-authentification)).
 
 Rien ne répond sur les IP publiques, sauf le port NetBird (51830/udp).

@@ -27,6 +27,6 @@ SSH et l'API k3s ne sont joignables que par NetBird. Aucun port TCP public : le 
 arrive par le tunnel Cloudflare.
 
 Les outils internes ne sont joignables que par NetBird, eux aussi, avec une connexion Pocket ID
-(passkey) : https://argocd.cluster.afflair.app, https://traefik.cluster.afflair.app, et les
+(passkey) : https://argocd.cluster.theomorin.com, https://traefik.cluster.theomorin.com, et les
 bases par leur nom de Service (`vtt-pg-prod-rw.data.svc.cluster.local:5432`). Détails et
 ajout d'une app : [architecture, accès interne](docs/architecture.md#accès-interne-et-authentification).
