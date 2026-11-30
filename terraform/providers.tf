@@ -40,13 +40,13 @@ provider "netbird" {
 # Sur un cluster neuf : appliquer d'abord les nœuds (-target=module.node), puis le reste.
 provider "kubernetes" {
   config_path    = "${path.module}/kubeconfig.yml"
-  config_context = "afflair"
+  config_context = "theomorin"
 }
 
 provider "helm" {
   kubernetes = {
     config_path    = "${path.module}/kubeconfig.yml"
-    config_context = "afflair"
+    config_context = "theomorin"
   }
 }
 

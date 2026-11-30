@@ -19,7 +19,7 @@ Trousseau macOS (liste dans [terraform/README.md](terraform/README.md)).
 
 ```bash
 cd terraform && ./tf.sh plan          # état de l'infra
-kubectl --context afflair get nodes   # le cluster, par NetBird
+kubectl --context theomorin get nodes   # le cluster, par NetBird
 ssh master                            # un nœud, par NetBird (alias de terraform/ssh_config)
 ```
 

@@ -88,9 +88,9 @@ module "node" {
   depends_on = [module.hostinger, module.ovh]
 }
 
-# kubeconfig local (gitignoré), vers l'API par NetBird, contexte "afflair".
+# kubeconfig local (gitignoré), vers l'API par NetBird, contexte "theomorin".
 locals {
-  kubeconfig_cmd = "umask 077 && ssh -i ${pathexpand(var.ssh_key)} -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR ubuntu@${local.api_host} sudo cat /etc/rancher/k3s/k3s.yaml | sed -e 's#https://127.0.0.1:6443#https://${local.api_host}:6443#' -e 's/: default$/: afflair/' > ${path.module}/kubeconfig.yml"
+  kubeconfig_cmd = "umask 077 && ssh -i ${pathexpand(var.ssh_key)} -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR ubuntu@${local.api_host} sudo cat /etc/rancher/k3s/k3s.yaml | sed -e 's#https://127.0.0.1:6443#https://${local.api_host}:6443#' -e 's/: default$/: theomorin/' > ${path.module}/kubeconfig.yml"
 }
 
 resource "terraform_data" "kubeconfig" {
