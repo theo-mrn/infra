@@ -39,7 +39,7 @@ locals {
       initial_user = "ubuntu"
       region       = "ap-sg"
       zone         = "ovh-sgp2"
-      taints       = tolist(["infra.afflair.app/region=ap-sg:NoSchedule"])
+      taints       = tolist(["infra.theomorin.com/region=ap-sg:NoSchedule"])
     } },
   )
 

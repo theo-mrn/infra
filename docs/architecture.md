@@ -7,7 +7,7 @@
 | master | Hostinger KVM 2 (DC 15) | 2 vCPU, 8 Go | k3s server (control-plane, non tainté) |
 | worker | Hostinger KVM 2 (DC 15) | 2 vCPU, 8 Go | agent |
 | worker2 | Hostinger KVM 2 (DC 25, Düsseldorf) | 2 vCPU, 8 Go | agent |
-| sgp1, sgp2 | OVH VPS (Singapour) | 6 vCPU, 12 Go | agents, taint `infra.afflair.app/region=ap-sg:NoSchedule` |
+| sgp1, sgp2 | OVH VPS (Singapour) | 6 vCPU, 12 Go | agents, taint `infra.theomorin.com/region=ap-sg:NoSchedule` |
 
 Ubuntu 26.04, k3s v1.37.2. Singapour est à ~160 ms de l'Europe : rien n'y tourne sans
 toleration explicite, VTT et ses bases restent en Europe.

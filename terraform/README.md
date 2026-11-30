@@ -7,7 +7,7 @@ Les 5 VPS du cluster et k3s par-dessus.
 | master | Hostinger (DC 15) | 76.13.44.160 | k3s server |
 | worker | Hostinger (DC 15) | 217.65.146.24 | agent |
 | worker2 | Hostinger (DC 25, Düsseldorf) | 179.198.197.71 | agent |
-| sgp1 | OVH Singapour | 51.79.145.2 | agent, taint `infra.afflair.app/region=ap-sg:NoSchedule` |
+| sgp1 | OVH Singapour | 51.79.145.2 | agent, taint `infra.theomorin.com/region=ap-sg:NoSchedule` |
 | sgp2 | OVH Singapour | 139.99.46.214 | agent, même taint |
 
 ## Utilisation

@@ -77,7 +77,7 @@ module "node" {
   labels = [
     "topology.kubernetes.io/region=${local.nodes[each.key].region}",
     "topology.kubernetes.io/zone=${local.nodes[each.key].zone}",
-    "infra.afflair.app/provider=${local.nodes[each.key].provider}",
+    "infra.theomorin.com/provider=${local.nodes[each.key].provider}",
   ]
   taints = local.nodes[each.key].taints
 
