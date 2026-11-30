@@ -16,7 +16,7 @@ provider "aws" {
 }
 
 locals {
-  bucket = "afflair-infra-tfstate-a3acd6"
+  bucket = "theomorin-infra-tfstate-20d7fa"
 }
 
 resource "aws_s3_bucket" "state" {

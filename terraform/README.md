@@ -64,7 +64,7 @@ Par NetBird uniquement (client NetBird connecté sur le poste, compte dans le gr
 - SSH : `ssh <nœud>` (alias générés dans `ssh_config`, inclus depuis `~/.ssh/config` par
   `Include ~/Developer/infra/terraform/ssh_config`), ou `ssh ubuntu@<nœud>.netbird.cloud`.
   Root et mots de passe refusés.
-- kubectl : `kubeconfig.yml` (contexte `afflair`, `https://master.netbird.cloud:6443`).
+- kubectl : `kubeconfig.yml` (contexte `theomorin`, `https://master.netbird.cloud:6443`).
   À fusionner dans `~/.kube/config` après chaque régénération :
   `KUBECONFIG=~/.kube/config:$PWD/kubeconfig.yml kubectl config view --flatten > /tmp/kc && mv /tmp/kc ~/.kube/config`
 
@@ -97,6 +97,6 @@ Terraform refuse d'appliquer si sa propre clé (`~/.ssh/id_ed25519.pub`) n'y est
   cluster neuf, appliquer d'abord `-target=module.node`.
 - Changer un commentaire hors des blocs `%{ if }` de `system.sh.tftpl` relance le script sur
   tous les nœuds (apt full-upgrade, ufw réinitialisé).
-- State sur S3 (`afflair-infra-tfstate-a3acd6`, Paris), créé par `state/` : versionné (90 jours),
+- State sur S3 (`theomorin-infra-tfstate-20d7fa`, Paris), créé par `state/` : versionné (90 jours),
   chiffré, verrou natif. Accès par l'utilisateur IAM `terraform-state`, limité à ce bucket.
   Il contient des secrets (token k3s, setup key NetBird).

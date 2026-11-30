@@ -3,7 +3,7 @@ terraform {
 
   # State sur S3 (créé par terraform/state/), versionné, verrou natif (.tflock)
   backend "s3" {
-    bucket       = "afflair-infra-tfstate-a3acd6"
+    bucket       = "theomorin-infra-tfstate-20d7fa"
     key          = "infra/terraform.tfstate"
     region       = "eu-west-3"
     encrypt      = true

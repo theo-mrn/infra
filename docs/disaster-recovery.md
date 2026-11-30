@@ -9,7 +9,7 @@
 | Clés sealed-secrets | `~/sealed-secrets-master-key-<date>.yaml.gpg` + iCloud Drive (`Backups/infra`), passphrase dans le Trousseau et l'app Mots de passe |
 | Base VTT prod | Cloudflare R2 : archive barman (`vtt-pg-prod-wal`) + dumps logiques chiffrés |
 | Pocket ID (`auth-pg`) | **aucune, par choix** : tout se recrée (voir plus bas) |
-| State Terraform | S3 `afflair-infra-tfstate-a3acd6` (Paris), versionné 90 jours |
+| State Terraform | S3 `theomorin-infra-tfstate-20d7fa` (Paris), versionné 90 jours |
 
 À refaire après toute rotation des clés sealed-secrets (tous les 30 jours) :
 `tools/export-sealed-keys.sh`, puis copie du `.gpg` sur iCloud Drive.
@@ -85,9 +85,9 @@ désactivé (`admin.enabled`, `terraform/modules/argocd/values.yaml`).
 ## Le state Terraform est abîmé
 
 Revenir à une version précédente (gardées 90 jours) avec un compte AWS administrateur :
-`aws s3api list-object-versions --bucket afflair-infra-tfstate-a3acd6 --prefix infra/`, puis
+`aws s3api list-object-versions --bucket theomorin-infra-tfstate-20d7fa --prefix infra/`, puis
 recopier la version voulue par-dessus la courante (`aws s3api copy-object … --copy-source
-"afflair-infra-tfstate-a3acd6/infra/terraform.tfstate?versionId=<id>"`).
+"theomorin-infra-tfstate-20d7fa/infra/terraform.tfstate?versionId=<id>"`).
 
 ## NetBird est indisponible
 
