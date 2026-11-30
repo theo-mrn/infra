@@ -36,7 +36,7 @@ Le provider GitHub utilise le token de la CLI `gh` (`gh auth login`).
 
 ```
 main.tf               imports, appels des modules, kubeconfig
-nodes.tf              inventaire des VPS, exit node VPN (vpn_exit_nodes), relais des Services
+nodes.tf              inventaire des VPS
 cluster.auto.tfvars   membres du cluster
 providers.tf · variables.tf · outputs.tf · tf.sh
 state/                bucket S3 du state et utilisateur IAM (state local, sans secret)
@@ -44,11 +44,12 @@ modules/
   hostinger-vps/      VPS Hostinger : réinstallation, script post-installation
   ovh-vps/            VPS OVH
   netbird/            groupes, setup key, politiques admins → nœuds (SSH, API) et → Services,
-                      Network k3s (Services et pods, relayés par les nœuds), DNS vers CoreDNS
+                      Network k3s (Services et pods), groupes et clés des pods NetBird,
+                      DNS vers CoreDNS
   argocd/             ArgoCD (chart Helm), deploy key argocd_registry, Application racine,
                       UI interne argocd.cluster.theomorin.com, SSO Pocket ID
-  k3s-node/           un nœud : bootstrap (compte ubuntu) → netbird → system (SSH, ufw,
-                      garde de l'exit node) → k3s
+  netbird-pods/       pods NetBird : relais vers Services et pods (2), exit node VPN perso
+  k3s-node/           un nœud : bootstrap (compte ubuntu) → netbird → system (SSH, ufw) → k3s
 ```
 
 ## Ajouter un nœud
@@ -93,8 +94,8 @@ Terraform refuse d'appliquer si sa propre clé (`~/.ssh/id_ed25519.pub`) n'y est
 - Détruire un `hostinger_vps` / `ovh_vps` **résilie le VPS** : `prevent_destroy` sur chacun.
 - Hostinger : le script post-installation reste minimal, leur WAF bloque tout script qui touche à sudoers ou sshd.
 - OVH : renseigner `image_id` ou `public_ssh_key` déclenche une réinstallation.
-- Les relais NetBird des Services sont lus comme pairs NetBird (`data.netbird_peer`) : sur un
-  cluster neuf, appliquer d'abord `-target=module.node`.
+- Les pods NetBird (`netbird-pods`) ont besoin du cluster : sur un cluster neuf, appliquer
+  d'abord `-target=module.node -target=terraform_data.kubeconfig`.
 - Changer un commentaire hors des blocs `%{ if }` de `system.sh.tftpl` relance le script sur
   tous les nœuds (apt full-upgrade, ufw réinitialisé).
 - State sur S3 (`theomorin-infra-tfstate-20d7fa`, Paris), créé par `state/` : versionné (90 jours),

@@ -36,7 +36,7 @@ server:
     ingressClassName: traefik
     annotations:
       traefik.ingress.kubernetes.io/router.entrypoints: websecure
-      traefik.ingress.kubernetes.io/router.middlewares: traefik-tailnet-only@kubernetescrd,traefik-security-headers@kubernetescrd
+      traefik.ingress.kubernetes.io/router.middlewares: traefik-private-only@kubernetescrd,traefik-security-headers@kubernetescrd
 
 repoServer:
   resources:

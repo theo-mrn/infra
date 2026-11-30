@@ -19,7 +19,7 @@ Terraform (terraform/)
   VPS Hostinger / OVH        importés, jamais créés ni résiliés (prevent_destroy)
   NetBird                    groupes, setup key, politique d'accès
   par nœud (k3s-node)        bootstrap → netbird → system → k3s
-  NetBird (suite)            Network k3s (relais des Services), DNS cluster.local et
+  NetBird (suite)            Network k3s (relais : pods netbird-router), DNS cluster.local et
                              cluster.theomorin.com → CoreDNS
 ArgoCD (module argocd)       chart Helm, deploy key, Application racine (liste dans main.tf),
                              UI interne, SSO Pocket ID
@@ -39,22 +39,30 @@ qu'une fois ajouté à cette liste.
 |---|---|
 | Trafic web public | Cloudflare → tunnel cloudflared (connexion sortante) → Traefik (entrée `tunnel`, service `traefik-internal`) → services |
 | Administration (SSH, API k3s) | NetBird uniquement, groupe `admins` → `k3s-nodes`, TCP 22 et 6443 |
-| Outils internes (`*.cluster.theomorin.com`) | NetBird `admins` → relais master/worker → Traefik, entrée `websecure` (443) → services |
-| Services du cluster (bases…) | NetBird `admins` → relais master/worker → Service ClusterIP, ports de `service_ports` (`terraform/main.tf`) |
-| Exit node VPN perso | NetBird `admins` → worker2 → Internet (voir plus bas) |
+| Outils internes (`*.cluster.theomorin.com`) | NetBird `admins` → pods relais `netbird/netbird-router` → Traefik, entrée `websecure` (443) → services |
+| Services du cluster (bases…) | NetBird `admins` → pods relais `netbird/netbird-router` → Service ClusterIP, ports de `service_ports` (`terraform/main.tf`) |
+| Exit node VPN perso | NetBird `admins` → pod `netbird/netbird-exit` (sur worker2) → Internet (voir plus bas) |
 | Entre nœuds | IP publiques, chiffré par flannel `wireguard-native` (UDP 51820) |
 
 Aucun port TCP public. Traefik est en `ClusterIP` : pas de 80/443, de NodePort ni de sonde de
 santé sur les nœuds (ces ports Kubernetes passent avant ufw). Firewall (ufw) : 51830/udp
-(NetBird) public ; 22 et 6443 depuis le réseau NetBird (`100.111.0.0/16`) ; tout le reste
-réservé aux IP des nœuds et aux réseaux pods/services.
+(NetBird) public ; 22 et 6443 depuis le réseau NetBird (`100.111.0.0/16`) ; tout entre les IP
+des nœuds ; depuis les pods, seulement 6443 (API) et 10250 (kubelet, metrics-server).
 
 ## Accès interne et authentification
 
 **Réseau.** Le Network NetBird `k3s` publie les réseaux des Services (`10.43.0.0/16`) et des
-pods (`10.42.0.0/16`) aux `admins`, relayés par master et worker (masquerade). Les pods aussi :
-sur le relais, kube-proxy réécrit l'IP du Service en IP de pod avant le filtre NetBird, qui ne
-voit donc que la seconde. Les ports autorisés (`service_ports`) sont ceux **des conteneurs**,
+pods (`10.42.0.0/16`) aux `admins`, relayés (masquerade) par 2 pods `netbird/netbird-router`
+(module Terraform `netbird-pods`, groupe NetBird `k3s-routers`, Europe, un par nœud). Les pods
+aussi : sur le relais, kube-proxy réécrit l'IP du Service en IP de pod avant le filtre NetBird,
+qui ne voit donc que la seconde.
+
+**Aucun rôle de routage NetBird sur les nœuds.** Sur une machine qui route pour NetBird (relais
+ou exit node), NetBird marque les nouvelles connexions avec `0x1bd22`, qui contient le bit
+`0x10000` (« autorisé » pour les NetworkPolicies de k3s) et le bit `0x2000` (masquerade du CNI
+portmap) : sur un nœud, les NetworkPolicies ne s'appliquaient plus au trafic venu d'un autre
+nœud, et toute source devenait `10.42.0.1`. Dans un pod, ces marques restent dans son espace
+réseau. Ne jamais redonner à un nœud un rôle de relais ou d'exit node. Les ports autorisés (`service_ports`) sont ceux **des conteneurs**,
 pas des Services (un Service 80 → conteneur 8080 : ouvrir 8080). Aujourd'hui : 5432 (Postgres)
 et 443 (Traefik `websecure`, qui sert tous les outils internes).
 
@@ -64,8 +72,11 @@ CoreDNS (`10.43.0.10`). CoreDNS résout tout `*.cluster.theomorin.com` vers Trae
 doivent pas exister dans le DNS public.
 
 **Entrée.** Traefik `websecure` n'est joignable que depuis le cluster et NetBird ; le public
-arrive par l'entrée `tunnel`. Une app branchée sur `websecure` est donc interne. Le middleware
-`traefik/tailnet-only` le vérifie une seconde fois (404 sinon).
+arrive par l'entrée `tunnel`. Une app branchée sur `websecure` est donc interne. La
+NetworkPolicy `traefik/traefik` décide qui joint Traefik : `cloudflared` sur `tunnel` (9443) ;
+les pods relais NetBird, ArgoCD et oauth2-proxy (qui appellent Pocket ID) sur `websecure` (443).
+Aucun autre pod. Le middleware `traefik/private-only` (réseau des pods seulement, 404 sinon)
+est une seconde barrière si `websecure` était un jour exposée.
 
 **Certificats.** Un certificat joker Let's Encrypt `*.cluster.theomorin.com`
 (`traefik/cluster-wildcard.yml`), certificat par défaut de Traefik (`TLSStore default`) :
@@ -88,8 +99,9 @@ Traefik, CrowdSec).
   `X-Auth-Request-*`. Retour de connexion sur `sso.cluster.theomorin.com`.
 
 **Ajouter un outil interne** : un Ingress (ou IngressRoute) sur `websecure`, middlewares
-`traefik-tailnet-only` puis `auth-sso` (sauf app en OIDC), hôte `<app>.cluster.theomorin.com`.
-Ni certificat, ni DNS, ni port NetBird à ajouter.
+`traefik-private-only` puis `auth-sso` (sauf app en OIDC), hôte `<app>.cluster.theomorin.com`.
+Ni certificat, ni DNS, ni port NetBird à ajouter. Si l'app doit appeler un outil interne
+depuis son pod (comme ArgoCD avec Pocket ID), l'ajouter à la NetworkPolicy `traefik`.
 
 **Pièges.**
 - Un client Pocket ID « restreint aux groupes » sans groupe autorisé refuse tout le monde.
@@ -98,20 +110,19 @@ Ni certificat, ni DNS, ni port NetBird à ajouter.
   Se reconnecter avec un lien à usage unique
   (`kubectl -n auth exec deploy/pocket-id -- /app/pocket-id one-time-access-token <utilisateur>`),
   puis enregistrer une nouvelle passkey.
-- Le relais masquerade : un pod voit l'IP du nœud relais, et k3s accepte toujours le trafic du
-  nœud vers ses propres pods. Les NetworkPolicies ne protègent pas d'un `admins` dont le pod
-  cible tourne sur master ou worker.
+- Un pod joint par les admins voit l'IP d'un pod `netbird-router` : pour ouvrir un service aux
+  admins dans une NetworkPolicy, autoriser ces pods (`namespace netbird`,
+  `app.kubernetes.io/name: netbird-router`).
 
 ## Exit node VPN (usage personnel)
 
-worker2 sert de sortie Internet aux appareils `admins` qui l'activent dans leur client NetBird.
-La route `0.0.0.0/0` est réglée dans la console NetBird, hors Terraform. Elle autorise **tout**
-aux `admins` sur ce nœud. C'est pourquoi :
-- un exit node (`vpn_exit_nodes` dans `terraform/nodes.tf`) ne relaie jamais les Services ;
-- une table nftables `netbird_exit_guard` (service systemd, posée par `system`) y bloque,
-  en prerouting, tout trafic NetBird vers les réseaux privés, `169.254.0.0/16` et les IP des
-  nœuds. Prerouting et pas forward : NetBird injecte des `iifname "wt0" accept` en tête de
-  toute chaîne forward de la machine.
+Le pod `netbird/netbird-exit` (module `netbird-pods`, épinglé sur worker2 : le trafic sort
+avec l'IP publique de Düsseldorf) sert de sortie Internet aux appareils `admins` qui l'activent.
+La route `0.0.0.0/0` (`vpn-exit`) et sa politique sont réglées dans la console NetBird, hors
+Terraform, sur le groupe `vpn-exit-peers` (créé par Terraform) ; la politique doit avoir ce groupe
+parmi ses destinations, sinon la route n'est pas proposée aux clients. La route autorise **tout**
+aux `admins` sur ce pair : sa NetworkPolicy `netbird-exit` ne lui laisse qu'Internet (ni
+réseaux privés, ni `169.254.0.0/16`, ni IP des nœuds), plus le DNS de CoreDNS.
 
 Sur un client : `netbird networks select -a vpn-exit`. Sans `-a`, la sélection **remplace**
 les autres routes (k3s-services, k3s-pods).

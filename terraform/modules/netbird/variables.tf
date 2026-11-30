@@ -10,11 +10,6 @@ variable "pod_cidr" {
   default     = "10.42.0.0/16"
 }
 
-variable "service_routers" {
-  description = "Pairs NetBird qui relaient vers les Services (nom => ID)"
-  type        = map(string)
-}
-
 variable "cluster_dns" {
   description = "IP du Service kube-dns (CoreDNS)"
   type        = string

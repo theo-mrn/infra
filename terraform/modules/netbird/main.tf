@@ -100,16 +100,6 @@ resource "netbird_network_resource" "pods" {
   enabled    = true
 }
 
-# Relais explicites (jamais l'exit node VPN, qui laisse tout passer pour les admins).
-# Même métrique : le client prend le plus proche.
-resource "netbird_network_router" "nodes" {
-  for_each   = var.service_routers
-  network_id = netbird_network.k3s.id
-  peer       = each.value
-  masquerade = true
-  metric     = 9999
-  enabled    = true
-}
 
 resource "netbird_policy" "admins_to_services" {
   name    = "admins -> k3s-services"
@@ -155,4 +145,42 @@ resource "netbird_nameserver_group" "cluster" {
   primary                = false
   groups                 = [netbird_group.admins.id]
   enabled                = true
+}
+
+# --- Pairs NetBird qui tournent dans le cluster (module netbird-pods) ---
+# Les nœuds k3s ne portent plus aucun rôle de routage NetBird : sur un nœud, les marques de
+# paquets de NetBird (0x1bd2x) contiennent les bits 0x10000 (« autorisé » pour les
+# NetworkPolicies de k3s) et 0x2000 (masquerade du CNI) ; un pod garde ses marques pour lui.
+
+# Relais vers les Services et les pods du cluster (pods netbird-router).
+resource "netbird_group" "routers" {
+  name = "k3s-routers"
+}
+
+resource "netbird_setup_key" "routers" {
+  name        = "k3s-routers"
+  type        = "reusable"
+  auto_groups = [netbird_group.routers.id]
+  ephemeral   = true # pair supprimé quand le pod disparaît
+}
+
+resource "netbird_network_router" "pods" {
+  network_id  = netbird_network.k3s.id
+  peer_groups = [netbird_group.routers.id]
+  masquerade  = true
+  metric      = 9999
+  enabled     = true
+}
+
+# Exit node VPN perso (pod netbird-exit). La route 0.0.0.0/0 et sa politique sont réglées dans
+# la console NetBird (usage personnel, hors Terraform), sur ce groupe.
+resource "netbird_group" "vpn_exit" {
+  name = "vpn-exit-peers"
+}
+
+resource "netbird_setup_key" "vpn_exit" {
+  name        = "vpn-exit"
+  type        = "reusable"
+  auto_groups = [netbird_group.vpn_exit.id]
+  ephemeral   = true
 }

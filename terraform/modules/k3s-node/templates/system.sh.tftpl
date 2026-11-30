@@ -68,8 +68,9 @@ ${apparmor_profile}EOF
 apparmor_parser -r -W /etc/apparmor.d/cri-containerd.apparmor.d
 
 # Aucun port TCP public : le trafic web arrive par le tunnel Cloudflare (connexion sortante).
-# SSH et API k3s : réseau NetBird seulement. Public : NetBird (UDP). Le reste (kubelet,
-# WireGuard flannel) : nœuds et réseaux pods/services.
+# SSH et API k3s : réseau NetBird seulement. Public : NetBird (UDP). Entre nœuds : tout
+# (kubelet, WireGuard flannel). Pods : seulement l'API k3s (Service kubernetes) et le kubelet
+# (metrics-server) ; ni SSH ni le reste des ports du nœud.
 ufw --force reset >/dev/null
 ufw default deny incoming
 ufw default allow outgoing
@@ -79,50 +80,6 @@ ufw allow 51830/udp # NetBird (connexions directes)
 %{ for ip in peer_ips ~}
 ufw allow from ${ip}
 %{ endfor ~}
-ufw allow from 10.42.0.0/16
-ufw allow from 10.43.0.0/16
+ufw allow from 10.42.0.0/16 to any port 6443 proto tcp
+ufw allow from 10.42.0.0/16 to any port 10250 proto tcp
 ufw --force enable
-
-# Exit node VPN : la route 0.0.0.0/0 autorise tout aux admins, donc on coupe ici l'accès
-# au réseau interne (pods, services, métadonnées cloud, autres nœuds). Table nftables à part :
-# un drop y est définitif, quoi qu'acceptent NetBird, kube-router ou ufw.
-%{ if vpn_exit ~}
-# En prerouting et pas en forward : NetBird injecte des « iifname wt0 accept » en tête de
-# toute chaîne forward. Priorité dstnat + 10 : après la réécriture Service -> pod de
-# kube-proxy. Le trafic vers le nœud lui-même reste géré par l'ACL NetBird (SSH, API k3s).
-cat > /etc/netbird-exit-guard.nft <<'EOF2'
-table inet netbird_exit_guard
-delete table inet netbird_exit_guard
-table inet netbird_exit_guard {
-	chain prerouting {
-		type filter hook prerouting priority dstnat + 10; policy accept;
-		iifname "wt0" fib daddr type local accept
-		iifname "wt0" ip daddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16%{ for ip in peer_ips }, ${ip}%{ endfor } } counter drop
-		iifname "wt0" ip6 daddr { fc00::/7, fe80::/10 } counter drop
-	}
-}
-EOF2
-cat > /etc/systemd/system/netbird-exit-guard.service <<'EOF2'
-[Unit]
-Description=Exit node NetBird : pas d'acces au reseau interne
-Before=netbird.service
-
-[Service]
-Type=oneshot
-RemainAfterExit=yes
-ExecStart=/usr/sbin/nft -f /etc/netbird-exit-guard.nft
-ExecStop=/usr/sbin/nft delete table inet netbird_exit_guard
-
-[Install]
-WantedBy=multi-user.target
-EOF2
-systemctl daemon-reload
-systemctl enable netbird-exit-guard.service
-systemctl restart netbird-exit-guard.service
-%{ else ~}
-if [ -f /etc/systemd/system/netbird-exit-guard.service ]; then
-  systemctl disable --now netbird-exit-guard.service
-  rm -f /etc/systemd/system/netbird-exit-guard.service /etc/netbird-exit-guard.nft
-  systemctl daemon-reload
-fi
-%{ endif ~}

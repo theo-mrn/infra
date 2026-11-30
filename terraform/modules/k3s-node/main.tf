@@ -8,7 +8,6 @@ locals {
     netbird_range    = var.netbird_range
     authorized_keys  = var.ssh_authorized_keys
     peer_ips         = var.peer_ips
-    vpn_exit         = var.vpn_exit
     apparmor_profile = file("${path.module}/templates/apparmor-cri-containerd")
   })
 

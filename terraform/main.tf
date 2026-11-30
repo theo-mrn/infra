@@ -41,13 +41,6 @@ module "netbird" {
   # 443 Traefik websecure, qui sert les dashboards internes *.cluster.theomorin.com.
   service_ports    = ["5432", "443"]
   internal_domains = ["cluster.theomorin.com"]
-  service_routers  = { for name, p in data.netbird_peer.service_router : name => p.id }
-}
-
-# Pairs NetBird des relais. Sur un cluster neuf, ils n'existent qu'après -target=module.node.
-data "netbird_peer" "service_router" {
-  for_each = toset(local.service_routers)
-  name     = each.key
 }
 
 resource "random_password" "k3s_token" {
@@ -83,7 +76,6 @@ module "node" {
 
   netbird_setup_key = module.netbird.setup_key
   netbird_range     = local.netbird_range
-  vpn_exit          = contains(local.vpn_exit_nodes, each.key)
 
   depends_on = [module.hostinger, module.ovh]
 }
@@ -120,6 +112,19 @@ resource "local_file" "ssh_config" {
         StrictHostKeyChecking accept-new
     %{endfor~}
   EOT
+}
+
+# Relais NetBird et exit node VPN, dans des pods (aucun rôle NetBird de routage sur les nœuds).
+module "netbird_pods" {
+  source = "./modules/netbird-pods"
+
+  image              = "netbirdio/netbird:0.84.0@sha256:0095ff483b5a06b0f4e9528032e4dd28a9ec126dc2e246c2336d3a7a4d54fcbe"
+  router_setup_key   = module.netbird.router_setup_key
+  vpn_exit_setup_key = module.netbird.vpn_exit_setup_key
+  vpn_exit_node      = "worker2"
+  node_ips           = sort([for n in local.nodes : n.ip])
+
+  depends_on = [terraform_data.kubeconfig]
 }
 
 module "argocd" {
