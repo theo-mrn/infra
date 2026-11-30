@@ -19,9 +19,13 @@ Terraform (terraform/)
   VPS Hostinger / OVH        importés, jamais créés ni résiliés (prevent_destroy)
   NetBird                    groupes, setup key, politique d'accès
   par nœud (k3s-node)        bootstrap → netbird → system → k3s
-ArgoCD (module argocd)       chart Helm, deploy key, Application racine (liste dans main.tf)
+  NetBird (suite)            Network k3s (relais des Services), DNS cluster.local et
+                             cluster.afflair.app → CoreDNS
+ArgoCD (module argocd)       chart Helm, deploy key, Application racine (liste dans main.tf),
+                             UI interne, SSO Pocket ID
   briques                    sealed-secrets, cert-manager, CNPG + barman, Traefik,
-                             cloudflared, CrowdSec, Kourrier, Kyverno, CRD Prometheus
+                             cloudflared, CrowdSec, Kourrier, Kyverno, CRD Prometheus,
+                             CoreDNS (noms internes), Pocket ID, oauth2-proxy
   VTT (VTT-DD)               app-of-apps vtt : 13 services prod, base, NATS, Valkey
 ```
 
@@ -35,12 +39,74 @@ toutes les Applications de l'ancien cluster.
 |---|---|
 | Trafic web public | Cloudflare → tunnel cloudflared (connexion sortante) → Traefik (entrée `tunnel`, service `traefik-internal`) → services |
 | Administration (SSH, API k3s) | NetBird uniquement, groupe `admins` → `k3s-nodes`, TCP 22 et 6443 |
+| Outils internes (`*.cluster.afflair.app`) | NetBird `admins` → relais master/worker → Traefik, entrée `websecure` (443) → services |
+| Services du cluster (bases…) | NetBird `admins` → relais master/worker → Service ClusterIP, ports de `service_ports` (`terraform/main.tf`) |
+| Exit node VPN perso | NetBird `admins` → worker2 → Internet (voir plus bas) |
 | Entre nœuds | IP publiques, chiffré par flannel `wireguard-native` (UDP 51820) |
 
 Aucun port TCP public. Traefik est en `ClusterIP` : pas de 80/443, de NodePort ni de sonde de
 santé sur les nœuds (ces ports Kubernetes passent avant ufw). Firewall (ufw) : 51830/udp
 (NetBird) public ; 22 et 6443 depuis le réseau NetBird (`100.111.0.0/16`) ; tout le reste
 réservé aux IP des nœuds et aux réseaux pods/services.
+
+## Accès interne et authentification
+
+**Réseau.** Le Network NetBird `k3s` publie les réseaux des Services (`10.43.0.0/16`) et des
+pods (`10.42.0.0/16`) aux `admins`, relayés par master et worker (masquerade). Les pods aussi :
+sur le relais, kube-proxy réécrit l'IP du Service en IP de pod avant le filtre NetBird, qui ne
+voit donc que la seconde. Les ports autorisés (`service_ports`) sont ceux **des conteneurs**,
+pas des Services (un Service 80 → conteneur 8080 : ouvrir 8080). Aujourd'hui : 5432 (Postgres)
+et 443 (Traefik `websecure`, qui sert tous les outils internes).
+
+**Noms.** Le client NetBird des `admins` envoie `cluster.local` et `cluster.afflair.app` à
+CoreDNS (`10.43.0.10`). CoreDNS résout tout `*.cluster.afflair.app` vers Traefik (ConfigMap
+`coredns-custom`, argocd_registry), pour les `admins` comme pour les pods. Ces noms ne
+doivent pas exister dans le DNS public.
+
+**Entrée.** Traefik `websecure` n'est joignable que depuis le cluster et NetBird ; le public
+arrive par l'entrée `tunnel`. Une app branchée sur `websecure` est donc interne. Le middleware
+`traefik/tailnet-only` le vérifie une seconde fois (404 sinon).
+
+**Certificats.** ClusterIssuer `internal-ca` (cert-manager). Le certificat de l'autorité est à
+approuver sur chaque appareil, sans quoi les passkeys sont refusées :
+```bash
+kubectl -n cert-manager get secret internal-ca -o jsonpath='{.data.tls\.crt}' | base64 -d > internal-ca.crt
+sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain internal-ca.crt
+```
+
+**Identité.** Pocket ID (`https://auth.cluster.afflair.app`, namespace `auth`, base CNPG
+`auth-pg`) : fournisseur OIDC, connexion par passkey uniquement, groupe `admins`.
+- Apps avec OIDC (ArgoCD, Grafana…) : un client Pocket ID par app, en client confidentiel. Le
+  certificat `internal-ca` est à donner à l'app pour qu'elle joigne l'émetteur. ArgoCD : groupe
+  `admins` → `role:admin`, aucun droit par défaut, compte local désactivé.
+- Apps sans login : middleware Traefik `auth/sso` (oauth2-proxy, client Pocket ID `SSO`),
+  cookie partagé sur `.cluster.afflair.app` (24 h), identité transmise dans
+  `X-Auth-Request-*`. Retour de connexion sur `sso.cluster.afflair.app`.
+
+**Ajouter un outil interne** : un Ingress (ou IngressRoute) sur `websecure`, middlewares
+`traefik-tailnet-only` puis `auth-sso` (sauf app en OIDC), certificat `internal-ca` pour
+`<app>.cluster.afflair.app`. Ni DNS, ni port NetBird à ajouter.
+
+**Pièges.**
+- Un client Pocket ID « restreint aux groupes » sans groupe autorisé refuse tout le monde.
+- oauth2-proxy refuse un email non vérifié : le marquer vérifié dans Pocket ID.
+- Le relais masquerade : un pod voit l'IP du nœud relais, et k3s accepte toujours le trafic du
+  nœud vers ses propres pods. Les NetworkPolicies ne protègent pas d'un `admins` dont le pod
+  cible tourne sur master ou worker.
+
+## Exit node VPN (usage personnel)
+
+worker2 sert de sortie Internet aux appareils `admins` qui l'activent dans leur client NetBird.
+La route `0.0.0.0/0` est réglée dans la console NetBird, hors Terraform. Elle autorise **tout**
+aux `admins` sur ce nœud. C'est pourquoi :
+- un exit node (`vpn_exit_nodes` dans `terraform/nodes.tf`) ne relaie jamais les Services ;
+- une table nftables `netbird_exit_guard` (service systemd, posée par `system`) y bloque,
+  en prerouting, tout trafic NetBird vers les réseaux privés, `169.254.0.0/16` et les IP des
+  nœuds. Prerouting et pas forward : NetBird injecte des `iifname "wt0" accept` en tête de
+  toute chaîne forward de la machine.
+
+Sur un client : `netbird networks select -a vpn-exit`. Sans `-a`, la sélection **remplace**
+les autres routes (k3s-services, k3s-pods).
 
 ## Sécurité des nœuds
 
@@ -59,6 +125,8 @@ réservé aux IP des nœuds et aux réseaux pods/services.
 - Volumes : `local-path` (disque du nœud). Un volume est perdu avec son nœud.
 - Base VTT prod (CNPG) : archivage continu (WAL) et sauvegarde quotidienne vers Cloudflare R2,
   dump logique chiffré quotidien dans un second bucket R2.
+- Pocket ID (`auth-pg`) : **pas de sauvegarde, par choix** (un seul utilisateur). En cas de
+  perte, tout se recrée ([reprise](disaster-recovery.md#pocket-id-est-perdu)).
 - Clés sealed-secrets : export chiffré (`tools/export-sealed-keys.sh`), copie sur iCloud.
 - State Terraform : S3 (Paris), versionné, chiffré, verrouillé.
 

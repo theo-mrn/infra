@@ -8,6 +8,7 @@
 | Applications du cluster | argocd_registry, VTT-DD |
 | Clés sealed-secrets | `~/sealed-secrets-master-key-<date>.yaml.gpg` + iCloud Drive (`Backups/infra`), passphrase dans le Trousseau et l'app Mots de passe |
 | Base VTT prod | Cloudflare R2 : archive barman (`vtt-pg-prod-wal`) + dumps logiques chiffrés |
+| Pocket ID (`auth-pg`) | **aucune, par choix** : tout se recrée (voir plus bas) |
 | State Terraform | S3 `afflair-infra-tfstate-a3acd6` (Paris), versionné 90 jours |
 
 À refaire après toute rotation des clés sealed-secrets (tous les 30 jours) :
@@ -45,6 +46,27 @@
    Helm), sa deploy key GitHub et l'Application racine, qui déploie les Applications listées
    dans `terraform/main.tf`. Les Applications se raccrochent les unes aux autres par leurs
    retries ; compter une dizaine de minutes.
+5. **Pocket ID** repart vide : suivre « Pocket ID est perdu » ci-dessous. L'autorité
+   `internal-ca` est nouvelle elle aussi : la réapprouver sur les appareils, et remplacer le
+   certificat public dans `terraform/modules/argocd/internal-ca.crt` et
+   `argocd_registry/kubernetes/system/oauth2-proxy/internal-ca.yml`.
+
+## Pocket ID est perdu
+
+Accès de secours pendant ce temps : `kubectl` (par NetBird) ; le compte local d'ArgoCD est
+désactivé (`admin.enabled`, `terraform/modules/argocd/values.yaml`).
+
+1. `https://auth.cluster.afflair.app/setup` : recréer le compte et sa passkey.
+2. Recréer le groupe `admins`, y mettre le compte ; marquer l'email vérifié (sinon
+   oauth2-proxy refuse la connexion).
+3. Recréer les clients OIDC, chacun avec le groupe `admins` dans ses groupes autorisés :
+   - `ArgoCD` : callback `https://argocd.cluster.afflair.app/auth/callback`. Reporter le
+     nouveau Client ID dans `terraform/main.tf` (`oidc_client_id`), le secret dans le Trousseau
+     (`security add-generic-password -U -s pocket-id-argocd-client-secret -a argocd -w`), puis
+     `./tf.sh apply`.
+   - `SSO` (oauth2-proxy) : callback `https://sso.cluster.afflair.app/oauth2/callback`, PKCE
+     activé. Resceller `oauth2-proxy/sealed-secret.yml` dans argocd_registry (clés `client-id`,
+     `client-secret`, `cookie-secret`).
 
 ## Le Mac est perdu
 
@@ -53,6 +75,11 @@
 - À recréer dans le Trousseau : `hostinger-api-token`, `ovh-*`, `netbird-pat`, et une nouvelle
   clé d'accès pour l'utilisateur IAM `terraform-state` (`aws iam create-access-key`, depuis la
   console AWS ou un autre poste) dans `aws-tfstate-access-key` / `aws-tfstate-secret-key`.
+  `pocket-id-argocd-client-secret` ne se relit pas dans Pocket ID : en générer un nouveau
+  (client `ArgoCD`), le ranger, puis `./tf.sh apply`.
+- Approuver l'autorité `internal-ca` sur le nouveau Mac (commande dans
+  [architecture](architecture.md#accès-interne-et-authentification)), et vérifier que
+  `/etc/hosts` ne force aucun nom `*.cluster.afflair.app`.
 - Le state est sur S3 : `./tf.sh init` puis `./tf.sh plan` doit répondre « No changes ».
 
 ## Le state Terraform est abîmé
@@ -64,6 +91,7 @@ recopier la version voulue par-dessus la courante (`aws s3api copy-object … --
 
 ## NetBird est indisponible
 
-Le compte `ubuntu` n'a pas de mot de passe : la console web des hébergeurs ne suffit pas.
+Les outils internes (ArgoCD, Pocket ID…) deviennent injoignables eux aussi. Le compte
+`ubuntu` n'a pas de mot de passe : la console web des hébergeurs ne suffit pas.
 Hostinger : réinitialiser le mot de passe root dans hPanel, puis console du navigateur.
 OVH : redémarrer en mode rescue depuis l'espace client.

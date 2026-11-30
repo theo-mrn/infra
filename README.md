@@ -7,7 +7,7 @@ par Terraform, du VPS jusqu'à k3s.
 |---|---|
 | [`terraform/`](terraform/) | VPS, réseau NetBird, base système des nœuds, k3s ([README](terraform/README.md)) |
 | [`docs/`](docs/) | [architecture](docs/architecture.md), [reprise après sinistre](docs/disaster-recovery.md) |
-| [`tools/`](tools/) | sauvegarde chiffrée des clés sealed-secrets, config kftray |
+| [`tools/`](tools/) | sauvegarde chiffrée des clés sealed-secrets |
 
 Ce qui tourne dans le cluster est décrit ailleurs : les Applications ArgoCD dans
 `theo-mrn/argocd_registry` (privé), l'application VTT dans `theo-mrn/VTT-DD`.
@@ -25,3 +25,8 @@ ssh master                            # un nœud, par NetBird (alias de terrafor
 
 SSH et l'API k3s ne sont joignables que par NetBird. Aucun port TCP public : le trafic web
 arrive par le tunnel Cloudflare.
+
+Les outils internes ne sont joignables que par NetBird, eux aussi, avec une connexion Pocket ID
+(passkey) : https://argocd.cluster.afflair.app, https://traefik.cluster.afflair.app, et les
+bases par leur nom de Service (`vtt-pg-prod-rw.data.svc.cluster.local:5432`). Détails et
+ajout d'une app : [architecture, accès interne](docs/architecture.md#accès-interne-et-authentification).

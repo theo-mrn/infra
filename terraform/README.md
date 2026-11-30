@@ -21,7 +21,8 @@ Toujours `./tf.sh` (terraform + identifiants du Trousseau macOS) :
 
 Identifiants attendus dans le Trousseau : `hostinger-api-token`, `ovh-application-key`,
 `ovh-application-secret`, `ovh-consumer-key`, `netbird-pat`, `aws-tfstate-access-key`,
-`aws-tfstate-secret-key`
+`aws-tfstate-secret-key`, `pocket-id-argocd-client-secret` (secret du client OIDC ArgoCD dans
+Pocket ID)
 (`security add-generic-password -a "$USER" -s <nom> -w`).
 
 `terraform.tfvars` (non versionné) : `netbird_admin_user_id = "<ID NetBird de ton compte>"`.
@@ -35,16 +36,19 @@ Le provider GitHub utilise le token de la CLI `gh` (`gh auth login`).
 
 ```
 main.tf               imports, appels des modules, kubeconfig
-nodes.tf              inventaire des VPS
+nodes.tf              inventaire des VPS, exit node VPN (vpn_exit_nodes), relais des Services
 cluster.auto.tfvars   membres du cluster
 providers.tf · variables.tf · outputs.tf · tf.sh
 state/                bucket S3 du state et utilisateur IAM (state local, sans secret)
 modules/
   hostinger-vps/      VPS Hostinger : réinstallation, script post-installation
   ovh-vps/            VPS OVH
-  netbird/            groupes, setup key, politique admins → k3s-nodes (SSH et API)
-  argocd/             ArgoCD (chart Helm), deploy key argocd_registry, Application racine
-  k3s-node/           un nœud : bootstrap (compte ubuntu) → netbird → system (SSH, ufw) → k3s
+  netbird/            groupes, setup key, politiques admins → nœuds (SSH, API) et → Services,
+                      Network k3s (Services et pods, relayés par les nœuds), DNS vers CoreDNS
+  argocd/             ArgoCD (chart Helm), deploy key argocd_registry, Application racine,
+                      UI interne argocd.cluster.afflair.app, SSO Pocket ID
+  k3s-node/           un nœud : bootstrap (compte ubuntu) → netbird → system (SSH, ufw,
+                      garde de l'exit node) → k3s
 ```
 
 ## Ajouter un nœud
@@ -64,7 +68,12 @@ Par NetBird uniquement (client NetBird connecté sur le poste, compte dans le gr
   À fusionner dans `~/.kube/config` après chaque régénération :
   `KUBECONFIG=~/.kube/config:$PWD/kubeconfig.yml kubectl config view --flatten > /tmp/kc && mv /tmp/kc ~/.kube/config`
 
-SSH et l'API k3s ne répondent plus sur les IP publiques. Seuls 80/443 et le port NetBird (51830/udp) y sont ouverts.
+- Services du cluster : par leur nom (`<service>.<namespace>.svc.cluster.local`), sur les ports
+  de `service_ports` (`main.tf`, ports des conteneurs).
+- Outils internes : `https://<app>.cluster.afflair.app`, connexion Pocket ID
+  ([architecture](../docs/architecture.md#accès-interne-et-authentification)).
+
+Rien ne répond sur les IP publiques, sauf le port NetBird (51830/udp).
 
 **Si NetBird est indisponible** : le compte `ubuntu` n'a pas de mot de passe, la console web des
 hébergeurs ne suffit pas. Hostinger : réinitialiser le mot de passe root dans hPanel puis console
@@ -84,6 +93,10 @@ Terraform refuse d'appliquer si sa propre clé (`~/.ssh/id_ed25519.pub`) n'y est
 - Détruire un `hostinger_vps` / `ovh_vps` **résilie le VPS** : `prevent_destroy` sur chacun.
 - Hostinger : le script post-installation reste minimal, leur WAF bloque tout script qui touche à sudoers ou sshd.
 - OVH : renseigner `image_id` ou `public_ssh_key` déclenche une réinstallation.
+- Les relais NetBird des Services sont lus comme pairs NetBird (`data.netbird_peer`) : sur un
+  cluster neuf, appliquer d'abord `-target=module.node`.
+- Changer un commentaire hors des blocs `%{ if }` de `system.sh.tftpl` relance le script sur
+  tous les nœuds (apt full-upgrade, ufw réinitialisé).
 - State sur S3 (`afflair-infra-tfstate-a3acd6`, Paris), créé par `state/` : versionné (90 jours),
   chiffré, verrou natif. Accès par l'utilisateur IAM `terraform-state`, limité à ce bucket.
   Il contient des secrets (token k3s, setup key NetBird).
