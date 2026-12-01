@@ -148,6 +148,18 @@ Un pod tout neuf est refusé pendant environ 1 s, le temps que k3s l'ajoute à s
 connexion lancée à la seconde où le pod démarre peut échouer une fois. Pour ouvrir un service
 aux admins NetBird : autoriser `namespace netbird`, `app.kubernetes.io/name: netbird-router`.
 
+## CrowdSec
+
+- Middleware `crowdsec/crowdsec-appsec` sur les deux routes publiques (`app`, `api.yner.fr`) :
+  bouncer en mode stream (décisions de la LAPI) et AppSec (WAF). Pas sur les outils internes.
+- **Fail-open assumé** (2026-12-01) : si la LAPI ou l'AppSec est injoignable, Traefik laisse
+  passer (`updateMaxFailure: -1`, `crowdsecAppsec*Block: false`). CrowdSec est une couche en
+  plus : sa panne ne doit pas couper le site ; ufw, le tunnel et les NetworkPolicies restent.
+- Chaque pod qui redémarre se réenregistre sous sa nouvelle IP : les anciennes machines restent
+  dans la liste (`cscli machines list`), à supprimer à la main. Les bouncers `traefik_bouncer@<ip>`
+  sont créés automatiquement depuis `traefik_bouncer` et ne se suppriment pas un par un ; ne
+  jamais supprimer `traefik_bouncer`, qui porte la clé de tous les Traefik.
+
 ## Sécurité des nœuds
 
 - Compte `ubuntu` seul (clés de `terraform/ssh_keys/`), root et mots de passe refusés
