@@ -4,6 +4,11 @@
 # SSO : Pocket ID (oidc.config, construit dans main.tf) ; groupe admins => role:admin.
 global:
   domain: argocd.cluster.theomorin.com
+  # La policy du chart pour argocd-server accepte tout (ingress: [{}]) : création globale
+  # coupée, policies du chart réactivées composant par composant ci-dessous, et policy
+  # argocd-server écrite dans main.tf (Traefik seulement).
+  networkPolicy:
+    create: false
 
 configs:
   params:
@@ -22,6 +27,8 @@ dex:
   enabled: false
 
 controller:
+  networkPolicy:
+    create: true
   resources:
     requests: { cpu: 100m, memory: 512Mi }
     # 1 Gi : tué par l'OOM killer le 2026-11-29 (synchronisation initiale de toutes les apps).
@@ -39,11 +46,15 @@ server:
       traefik.ingress.kubernetes.io/router.middlewares: traefik-private-only@kubernetescrd,traefik-security-headers@kubernetescrd
 
 repoServer:
+  networkPolicy:
+    create: true
   resources:
     requests: { cpu: 50m, memory: 256Mi }
     limits: { cpu: "1", memory: 1Gi }
 
 redis:
+  networkPolicy:
+    create: true
   resources:
     requests: { cpu: 20m, memory: 32Mi }
     limits: { cpu: 200m, memory: 128Mi }
@@ -54,6 +65,8 @@ applicationSet:
     limits: { cpu: 200m, memory: 256Mi }
 
 notifications:
+  networkPolicy:
+    create: true
   resources:
     requests: { cpu: 20m, memory: 64Mi }
     limits: { cpu: 200m, memory: 128Mi }

@@ -146,7 +146,7 @@ module "argocd" {
     "crowdsec", "crowdsec-secrets",
     "traefik", "traefik-extras", "cloudflared",
     "kourrier", "kourrier-extras",
-    "coredns", "pocket-id", "oauth2-proxy",
+    "coredns", "pocket-id", "oauth2-proxy", "data-network-policies",
     "vtt",
   ]
 

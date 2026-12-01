@@ -127,6 +127,27 @@ réseaux privés, ni `169.254.0.0/16`, ni IP des nœuds), plus le DNS de CoreDNS
 Sur un client : `netbird networks select -a vpn-exit`. Sans `-a`, la sélection **remplace**
 les autres routes (k3s-services, k3s-pods).
 
+## NetworkPolicies
+
+Toutes appliquées par le contrôleur de k3s, y compris entre nœuds (voir plus haut : aucun rôle de
+routage NetBird sur les nœuds).
+
+| Namespace | Qui peut entrer |
+|---|---|
+| `traefik` | `tunnel` (9443) ← cloudflared ; `websecure` (443) ← relais NetBird, argocd-server, oauth2-proxy |
+| `cloudflared` | rien ; sortie : DNS, Traefik 9443, Internet 7844/443 |
+| `argocd` | argocd-server ← Traefik (8080) ; autres composants : policies du chart |
+| `auth` | Pocket ID, oauth2-proxy ← Traefik |
+| `crowdsec` | LAPI ← agents, AppSec, Traefik ; AppSec ← Traefik ; agents : rien |
+| `kourrier` | API ← `vtt-prod` ; Redis ← Kourrier |
+| `data` | refus par défaut ; Postgres et pooler ← `vtt-prod`, `data`, relais NetBird ; statut (8000) ← cnpg-system |
+| `netbird` | exit node : sortie Internet seulement |
+| `vtt-prod`, `messaging` | policies de VTT-DD |
+
+Un pod tout neuf est refusé pendant environ 1 s, le temps que k3s l'ajoute à ses listes : une
+connexion lancée à la seconde où le pod démarre peut échouer une fois. Pour ouvrir un service
+aux admins NetBird : autoriser `namespace netbird`, `app.kubernetes.io/name: netbird-router`.
+
 ## Sécurité des nœuds
 
 - Compte `ubuntu` seul (clés de `terraform/ssh_keys/`), root et mots de passe refusés

@@ -100,3 +100,38 @@ resource "helm_release" "root" {
 locals {
   registry_url = "git@github.com:${var.registry_owner}/${var.registry_repo}.git"
 }
+
+# argocd-server n'accepte que Traefik (UI argocd.cluster.theomorin.com). La policy du chart
+# acceptait tout (désactivée dans values.yaml). Les sondes kubelet (nœud local) et
+# `kubectl port-forward` (passe par le kubelet) ne sont pas concernés.
+resource "kubernetes_network_policy_v1" "argocd_server" {
+  metadata {
+    name      = "argocd-server"
+    namespace = helm_release.argocd.namespace
+  }
+
+  spec {
+    pod_selector {
+      match_labels = {
+        "app.kubernetes.io/instance" = "argocd"
+        "app.kubernetes.io/name"     = "argocd-server"
+      }
+    }
+    policy_types = ["Ingress"]
+
+    ingress {
+      from {
+        namespace_selector {
+          match_labels = { "kubernetes.io/metadata.name" = "traefik" }
+        }
+        pod_selector {
+          match_labels = { "app.kubernetes.io/name" = "traefik" }
+        }
+      }
+      ports {
+        port     = "8080"
+        protocol = "TCP"
+      }
+    }
+  }
+}
