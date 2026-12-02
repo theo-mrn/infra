@@ -134,6 +134,7 @@ module "argocd" {
   apps_chart_version = "2.0.10"
   registry_owner     = "theo-mrn"
   registry_repo      = "argocd_registry"
+  extra_repos        = ["whoiam"]
 
   # SSO par Pocket ID (client OIDC "ArgoCD", groupe admins => role:admin)
   oidc_issuer        = "https://auth.cluster.theomorin.com"
@@ -147,7 +148,7 @@ module "argocd" {
     "traefik", "traefik-extras", "cloudflared",
     "kourrier", "kourrier-extras",
     "coredns", "pocket-id", "oauth2-proxy", "data-network-policies",
-    "vtt",
+    "vtt", "whoiam-prod",
   ]
 
   depends_on = [terraform_data.kubeconfig]

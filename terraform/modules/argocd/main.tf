@@ -69,6 +69,34 @@ resource "kubernetes_secret_v1" "registry" {
   }
 }
 
+resource "tls_private_key" "extra_repo" {
+  for_each  = toset(var.extra_repos)
+  algorithm = "ED25519"
+}
+
+resource "github_repository_deploy_key" "extra_repo" {
+  for_each   = toset(var.extra_repos)
+  repository = each.key
+  title      = "argocd (cluster k3s, lecture seule)"
+  key        = tls_private_key.extra_repo[each.key].public_key_openssh
+  read_only  = true
+}
+
+resource "kubernetes_secret_v1" "extra_repo" {
+  for_each = toset(var.extra_repos)
+  metadata {
+    name      = "repo-${replace(each.key, "_", "-")}"
+    namespace = helm_release.argocd.namespace
+    labels    = { "argocd.argoproj.io/secret-type" = "repository" }
+  }
+
+  data = {
+    type          = "git"
+    url           = "git@github.com:${var.registry_owner}/${each.key}.git"
+    sshPrivateKey = tls_private_key.extra_repo[each.key].private_key_openssh
+  }
+}
+
 # Application racine : ne déploie que les Applications listées (pas tout le dossier).
 resource "helm_release" "root" {
   name       = "argocd-root"
@@ -94,7 +122,7 @@ resource "helm_release" "root" {
     }
   })]
 
-  depends_on = [kubernetes_secret_v1.registry]
+  depends_on = [kubernetes_secret_v1.registry, kubernetes_secret_v1.extra_repo]
 }
 
 locals {

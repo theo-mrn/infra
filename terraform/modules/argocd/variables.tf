@@ -15,6 +15,12 @@ variable "registry_repo" {
   type = string
 }
 
+variable "extra_repos" {
+  description = "Dépôts privés supplémentaires accessibles en lecture seule à ArgoCD (deploy keys)"
+  type        = list(string)
+  default     = []
+}
+
 variable "apps" {
   description = "Applications de argocd_registry déployées (fichiers kubernetes/system/argocd/apps/<nom>.yml)"
   type        = list(string)
