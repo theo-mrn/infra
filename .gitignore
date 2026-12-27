@@ -8,3 +8,5 @@ terraform/**/*.tfplan
 .DS_Store
 terraform/ssh_config
 .atuin/
+watchdog/.wrangler/
+watchdog/.dev.vars
