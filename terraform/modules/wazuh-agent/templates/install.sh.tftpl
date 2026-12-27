@@ -1,0 +1,43 @@
+#!/bin/bash
+# Lancé en root par enroll.sh, avec un jeton d'enrôlement sur l'entrée standard si l'agent
+# n'a pas encore de clé.
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l
+
+keys=/var/ossec/etc/client.keys
+deb=/var/cache/wazuh-agent/wazuh-agent_${version}_amd64.deb
+token=$(cat)
+
+if [ ! -s "$keys" ] && [ -z "$token" ]; then
+  echo "Aucun jeton d'enrôlement reçu" >&2
+  exit 1
+fi
+
+installed=$(dpkg-query -W -f='$${Version}' wazuh-agent 2>/dev/null || true)
+if [ "$installed" != "${version}-1" ]; then
+  install -d -m 755 /var/cache/wazuh-agent
+  curl -fsSL -o "$deb" "https://packages.wazuh.com/production/5.x/apt/pool/main/w/wazuh-agent/wazuh-agent_${version}_amd64.deb"
+  echo "${sha256}  $deb" | sha256sum -c --quiet
+  # Le paquet lit ces variables à la première installation, et garde la configuration ensuite
+  WAZUH_ENROLLMENT_TOKEN="$token" WAZUH_AGENT_NAME="${name}" \
+    apt-get -q -y -o DPkg::Lock::Timeout=600 install "$deb"
+elif [ ! -s "$keys" ]; then
+  # Installé par un essai précédent qui n'a pas abouti
+  printf '%s' "$token" | /var/ossec/bin/wazuh-agent-auth
+fi
+
+systemctl daemon-reload
+systemctl enable wazuh-agent
+systemctl restart wazuh-agent
+
+# L'enrôlement se fait au premier démarrage de l'agent
+for _ in $(seq 30); do
+  if [ -s "$keys" ]; then
+    echo "Agent ${name} enrôlé"
+    exit 0
+  fi
+  sleep 2
+done
+echo "Agent ${name} toujours sans clé après 60 s :" >&2
+tail -n 20 /var/ossec/logs/ossec.log >&2
+exit 1

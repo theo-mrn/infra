@@ -114,6 +114,22 @@ resource "local_file" "ssh_config" {
   EOT
 }
 
+# Agent Wazuh sur l'hôte : il surveille le système du nœud, ce qu'un pod ne verrait pas.
+# Suppose le manager déjà déployé par ArgoCD (app wazuh) : sur un cluster neuf, à appliquer en dernier.
+module "wazuh_agent" {
+  source   = "./modules/wazuh-agent"
+  for_each = toset(["sgp1"])
+
+  name            = each.key
+  netbird_host    = "${each.key}.${local.netbird_domain}"
+  node_id         = module.node[each.key].k3s_id
+  ssh_key         = var.ssh_key
+  kubeconfig      = "${path.module}/kubeconfig.yml"
+  manager_address = "10.43.0.50"
+
+  depends_on = [terraform_data.kubeconfig]
+}
+
 # Relais NetBird et exit node VPN, dans des pods (aucun rôle NetBird de routage sur les nœuds).
 module "netbird_pods" {
   source = "./modules/netbird-pods"
