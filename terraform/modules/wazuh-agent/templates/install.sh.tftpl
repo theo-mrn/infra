@@ -26,6 +26,14 @@ elif [ ! -s "$keys" ]; then
   printf '%s' "$token" | /var/ossec/bin/wazuh-agent-auth
 fi
 
+# Wazuh observe, il n'agit pas : le manager ne peut ni bloquer une IP ni verrouiller un compte ici
+conf=/var/ossec/etc/ossec.conf
+sed -i '/<active-response>/,/<\/active-response>/s|<disabled>no</disabled>|<disabled>yes</disabled>|' "$conf"
+if ! sed -n '/<active-response>/,/<\/active-response>/p' "$conf" | grep -q '<disabled>yes</disabled>'; then
+  echo "Réponse active toujours permise dans $conf" >&2
+  exit 1
+fi
+
 systemctl daemon-reload
 systemctl enable wazuh-agent
 systemctl restart wazuh-agent

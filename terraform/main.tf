@@ -118,7 +118,7 @@ resource "local_file" "ssh_config" {
 # Suppose le manager déjà déployé par ArgoCD (app wazuh) : sur un cluster neuf, à appliquer en dernier.
 module "wazuh_agent" {
   source   = "./modules/wazuh-agent"
-  for_each = toset(["sgp1"])
+  for_each = toset(var.cluster_nodes)
 
   name            = each.key
   netbird_host    = "${each.key}.${local.netbird_domain}"
