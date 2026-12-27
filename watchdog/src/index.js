@@ -1,56 +1,113 @@
-// Veilleur : Wazuh lui envoie un signe de vie toutes les 5 min. S'il se tait, un e-mail part.
+// Veilleur : chaque minute, Wazuh lui envoie la liste des nœuds vivants. Il prévient, par ntfy et
+// par e-mail, quand un nœud manque à la liste ou quand Wazuh lui-même se tait.
 // Il tourne chez Cloudflare, donc il survit à une panne du cluster entier.
 import { DurableObject } from "cloudflare:workers";
 
 const MINUTE = 60_000;
 const REMINDER = 24 * 60 * MINUTE;
-const MAIL_RETRY = 5 * MINUTE;
+const RETRY = 5 * MINUTE;
+// Un nœud doit manquer deux fois de suite : au retour de Wazuh, la première liste est incomplète.
+const MISSES = 2;
 
 const paris = (ms) =>
   new Date(ms).toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short", timeStyle: "short" });
 
 export class Watchdog extends DurableObject {
-  // Chaque signe de vie repousse l'alarme : elle ne sonne donc que si Wazuh se tait.
-  async beat() {
+  async beat(alive) {
     const { storage } = this.ctx;
     const now = Date.now();
-    await storage.put("lastBeat", now);
-    await storage.setAlarm(now + this.env.SILENCE_MINUTES * MINUTE);
+    const state = await this.load();
+    const back = state.down.filter((node) => alive.includes(node));
 
-    if (await storage.get("alerted")) {
-      await this.mail("Wazuh est de retour", `Les signes de vie ont repris le ${paris(now)}.`);
-      await storage.delete("alerted");
+    for (const node of this.env.NODES) state.misses[node] = alive.includes(node) ? 0 : (state.misses[node] ?? 0) + 1;
+    const lost = this.env.NODES.filter((node) => state.misses[node] >= MISSES && !state.down.includes(node));
+    state.down = state.down.filter((node) => !back.includes(node)).concat(lost);
+
+    if (state.silent) state.pending.push({ id: crypto.randomUUID(), title: "Wazuh est de retour", text: `Reprise le ${paris(now)}.` });
+    if (lost.length) {
+      state.pending.push({
+        id: crypto.randomUUID(),
+        title: `${lost.join(", ")} ne répond plus`,
+        text:
+          `Constaté le ${paris(now)}. Le nœud est en panne, ou seulement son agent Wazuh.\n` +
+          "À regarder : kubectl get nodes, puis systemctl status wazuh-agent sur le nœud.",
+        urgent: true,
+      });
     }
+    if (back.length) state.pending.push({ id: crypto.randomUUID(), title: `${back.join(", ")} est de retour`, text: `Reprise le ${paris(now)}.` });
+
+    state.silent = false;
+    state.lastBeat = now;
+    await storage.put("state", state);
+    // Chaque liste reçue repousse l'alarme : elle ne sonne donc que si Wazuh se tait.
+    await storage.setAlarm(now + this.env.SILENCE_MINUTES * MINUTE);
+    await this.deliver();
   }
 
   async alarm() {
     const { storage } = this.ctx;
-    const lastBeat = await storage.get("lastBeat");
-    let next = REMINDER;
-    try {
-      // Noté avant l'envoi : un signe de vie qui arrive pendant celui-ci annoncera bien le retour.
-      await storage.put("alerted", true);
-      await this.mail(
-        "Wazuh ne répond plus",
-        `Dernier signe de vie : ${paris(lastBeat)}.\n\n` +
-          "Wazuh, l'un des nœuds, son agent ou le réseau est en panne. Tant que cela dure, aucune " +
-          "alerte de sécurité n'est garantie.\n\n" +
-          "À regarder : kubectl get nodes, puis kubectl -n wazuh get pods.\n\n" +
-          "Rappel dans 24 h si rien ne change.",
-      );
-    } catch (error) {
-      console.error("E-mail non envoyé", error);
-      next = MAIL_RETRY;
+    const state = await this.load();
+    const { lastBeat } = state;
+    // Une alarme rejouée pour un message non parti ne doit pas en ajouter un second.
+    if (!state.pending.some((message) => message.silence)) {
+      state.pending.push({
+        id: crypto.randomUUID(),
+        title: "Wazuh ne répond plus",
+        text:
+          `Dernier signe de vie : ${paris(lastBeat)}. Wazuh, sgp2 ou tout le cluster est en panne : ` +
+          "aucune alerte n'est garantie.\nÀ regarder : kubectl get nodes, puis kubectl -n wazuh get pods.",
+        urgent: true,
+        silence: true,
+      });
     }
+    state.silent = true;
+    await storage.put("state", state);
+    const delivered = await this.deliver();
     // Un signe de vie arrivé entre-temps a déjà réglé la prochaine alarme.
-    if ((await storage.get("lastBeat")) === lastBeat) await storage.setAlarm(Date.now() + next);
+    if ((await this.load()).lastBeat === lastBeat) await storage.setAlarm(Date.now() + (delivered ? REMINDER : RETRY));
   }
 
-  async mail(subject, text) {
+  async load() {
+    return (await this.ctx.storage.get("state")) ?? { lastBeat: 0, silent: false, down: [], misses: {}, pending: [] };
+  }
+
+  // Un message reste en attente tant qu'aucun des deux canaux ne l'a accepté.
+  async deliver() {
+    while (true) {
+      const state = await this.load();
+      const [message] = state.pending;
+      if (!message) return true;
+      const results = await Promise.allSettled([this.ntfy(message), this.mail(message)]);
+      for (const { reason } of results) if (reason) console.error("Envoi échoué", String(reason));
+      if (results.every(({ status }) => status === "rejected")) return false;
+      const latest = await this.load();
+      latest.pending = latest.pending.filter(({ id }) => id !== message.id);
+      await this.ctx.storage.put("state", latest);
+    }
+  }
+
+  async ntfy({ title, text, urgent }) {
+    const { origin, pathname } = new URL(this.env.NTFY_URL);
+    const response = await fetch(origin, {
+      method: "POST",
+      signal: AbortSignal.timeout(10_000),
+      body: JSON.stringify({
+        topic: pathname.slice(1),
+        title,
+        message: text,
+        priority: urgent ? 5 : 3,
+        tags: [urgent ? "rotating_light" : "white_check_mark"],
+      }),
+    });
+    await response.body?.cancel();
+    if (!response.ok) throw new Error(`ntfy : ${response.status}`);
+  }
+
+  async mail({ title, text }) {
     await this.env.EMAIL.send({
       from: { email: this.env.MAIL_FROM, name: "Veilleur" },
       to: this.env.MAIL_TO,
-      subject,
+      subject: title,
       text,
     });
   }
@@ -72,7 +129,9 @@ export default {
     if (!env.TOKEN || !(await sameSecret(sent, `Bearer ${env.TOKEN}`))) {
       return new Response(null, { status: 401 });
     }
-    await env.WATCHDOG.getByName("wazuh").beat();
+    const [prefix, ...alive] = (await request.text()).trim().split(/\s+/);
+    if (prefix !== "alive:") return new Response(null, { status: 400 });
+    await env.WATCHDOG.getByName("wazuh").beat(alive);
     return new Response(null, { status: 204 });
   },
 };
