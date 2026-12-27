@@ -5,7 +5,7 @@ const LOG_LINES = 3;
 
 const format = (options) => (at) => new Date(at).toLocaleString("fr-FR", { timeZone: "Europe/Paris", ...options });
 export const time = format({ timeStyle: "short" });
-const dateTime = format({ dateStyle: "short", timeStyle: "medium" });
+export const dateTime = format({ dateStyle: "short", timeStyle: "medium" });
 
 export const names = (nodes) => (nodes.length > 1 ? `${nodes.slice(0, -1).join(", ")} et ${nodes.at(-1)}` : nodes[0]);
 const cut = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : text);
@@ -38,7 +38,39 @@ export function describeSilence(lastBeat, down) {
       "- sgp2 est NotReady : Wazuh est tombé avec lui.\n" +
       "- Tout est Ready : regarder les pods de Wazuh.",
     urgent: true,
-    silence: true,
+  };
+}
+
+export function describeNoCheckup(lastBeat) {
+  const text =
+    `Dernier contrôle le ${dateTime(lastBeat)}. ` +
+    "Un disque plein ou une sauvegarde ratée ne serait plus signalé.";
+  return {
+    title: "Le contrôle des sauvegardes et des disques ne répond plus",
+    text,
+    details: `${text}\n\n  kubectl -n checkup get cronjobs,jobs,pods\n  kubectl -n checkup logs -l app.kubernetes.io/name=checkup`,
+    urgent: true,
+  };
+}
+
+export function describeProblems(problems) {
+  const single = problems.length === 1;
+  const sorted = [...problems].sort((a, b) => (b.level === "urgent") - (a.level === "urgent"));
+  const body = sorted.map(({ title, text, reminder, since }) =>
+    [...(single ? [] : [title]), text, ...(reminder ? [`Rappel : signalé depuis le ${dateTime(since)}.`] : [])].join("\n"),
+  );
+  return {
+    title: single ? problems[0].title : `${problems.length} problèmes de disque ou de sauvegarde`,
+    text: body.join("\n\n"),
+    urgent: problems.some(({ level }) => level === "urgent"),
+  };
+}
+
+export function describeSolved(solved) {
+  return {
+    good: true,
+    title: solved.length === 1 ? `Réglé : ${solved[0].title}` : `${solved.length} problèmes réglés`,
+    text: solved.map(({ title, since }) => `${title}\nSignalé le ${dateTime(since)}.`).join("\n\n"),
   };
 }
 
