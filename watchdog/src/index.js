@@ -1,9 +1,9 @@
 // Veilleur : chaque minute, Wazuh lui envoie la liste des nœuds vivants, et toutes les 5 minutes
-// les alertes importantes s'il y en a. Il prévient par Bark (iPhone) et par e-mail.
+// les alertes importantes s'il y en a. Il prévient sur Discord et par e-mail.
 // Il tourne chez Cloudflare, donc il survit à une panne du cluster entier.
 import { DurableObject } from "cloudflare:workers";
 import { describeAlerts, describeDown, describeSilence, names, time } from "./messages.js";
-import { sendBark } from "./bark.js";
+import { sendDiscord } from "./discord.js";
 
 const MINUTE = 60_000;
 const REMINDER = 24 * 60 * MINUTE;
@@ -25,12 +25,12 @@ export class Watchdog extends DurableObject {
     state.down = state.down.filter((node) => !back.includes(node)).concat(lost);
 
     if (state.silent) {
-      this.queue(state, { title: "Wazuh est de retour", text: `Silence de ${time(state.lastBeat)} à ${time(now)}.` });
+      this.queue(state, { good: true, title: "Wazuh est de retour", text: `Silence de ${time(state.lastBeat)} à ${time(now)}.` });
     }
     if (lost.length) this.queue(state, describeDown(lost, state.seen, NODES.filter((node) => node in alive)));
     if (back.length) {
       const since = back.map((node) => `${node} : absent de ${time(state.seen[node])} à ${time(now)}.`);
-      this.queue(state, { title: `${names(back)} de retour`, text: since.join("\n") });
+      this.queue(state, { good: true, title: `${names(back)} de retour`, text: since.join("\n") });
     }
 
     Object.assign(state.seen, alive);
@@ -82,9 +82,9 @@ export class Watchdog extends DurableObject {
     while (true) {
       const [message] = (await this.load()).pending;
       if (!message) return true;
-      const bark = await this.attempt(() => sendBark(this.env, message));
-      const mail = await this.attempt(() => this.mail(message, bark));
-      if (bark && mail) return false;
+      const discord = await this.attempt(() => sendDiscord(this.env, message));
+      const mail = await this.attempt(() => this.mail(message, discord));
+      if (discord && mail) return false;
       const latest = await this.load();
       latest.pending = latest.pending.filter(({ id }) => id !== message.id);
       await this.ctx.storage.put("state", latest);
@@ -101,8 +101,8 @@ export class Watchdog extends DurableObject {
     }
   }
 
-  async mail({ title, text, details }, barkError) {
-    const note = barkError ? `\n\nBark n'a pas reçu ce message (${barkError}).` : "";
+  async mail({ title, text, details }, discordError) {
+    const note = discordError ? `\n\nCe message n'est pas arrivé sur Discord (${discordError}).` : "";
     await this.env.EMAIL.send({
       from: { email: this.env.MAIL_FROM, name: "Veilleur" },
       to: this.env.MAIL_TO,

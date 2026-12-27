@@ -1,4 +1,4 @@
-// Rédaction des messages : `text` part sur le téléphone, `details` par e-mail.
+// Rédaction des messages : `text` et `logs` vont sur Discord, `details` par e-mail.
 const LEVELS = { critical: "Critique", high: "Élevé", medium: "Moyen", low: "Faible", informational: "Information" };
 const SEVERITY = Object.keys(LEVELS);
 const LOG_LINES = 3;
@@ -81,15 +81,18 @@ export function describeAlerts({ url, hits }) {
     const lines = facts(g).filter(([label]) => label !== "Technique").map(([label, value]) => `${label} : ${value}`);
     return single ? lines.join("\n") : `${heading(g)}\n${lines.join(" · ")}`;
   });
-  const details = groups.map((g) => {
-    const logs = g.events.slice(-LOG_LINES).map((e) => `[${dateTime(e.at)}] ${cut(e.event?.original ?? "(pas de journal)", 600)}`);
-    return [heading(g), ...facts(g).map(([label, value]) => `- ${label} : ${value}`), "", "Journal :", ...logs].join("\n");
-  });
+  const journal = (g) =>
+    g.events.slice(-LOG_LINES).map((e) => `[${dateTime(e.at)}] ${cut(e.event?.original ?? "(pas de journal)", 600)}`).join("\n");
+  const details = groups.map((g) =>
+    [heading(g), ...facts(g).map(([label, value]) => `- ${label} : ${value}`), "", "Journal :", journal(g)].join("\n"),
+  );
 
   return {
     title: single ? cut(heading(groups[0]), 150) : `${total} alertes · ${names([...new Set(groups.map(({ node }) => node))])}`,
     text: [...text, ...more].join("\n\n"),
     details: [...details, ...more, ...(url ? [`Ouvrir Wazuh : ${url}`] : [])].join("\n\n"),
+    // Avec plusieurs natures d'alertes, il n'y a pas la place de montrer aussi le journal.
+    logs: single ? journal(groups[0]) : "",
     urgent: groups[0].rule.level === "critical",
     url,
   };
