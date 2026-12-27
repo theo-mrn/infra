@@ -74,7 +74,7 @@ doivent pas exister dans le DNS public.
 **Entrée.** Traefik `websecure` n'est joignable que depuis le cluster et NetBird ; le public
 arrive par l'entrée `tunnel`. Une app branchée sur `websecure` est donc interne. La
 NetworkPolicy `traefik/traefik` décide qui joint Traefik : `cloudflared` sur `tunnel` (9443) ;
-les pods relais NetBird, ArgoCD et oauth2-proxy (qui appellent Pocket ID) sur `websecure` (443).
+les pods relais NetBird, ArgoCD, oauth2-proxy et Wazuh (qui appellent Pocket ID) sur `websecure` (443).
 Aucun autre pod. Le middleware `traefik/private-only` (réseau des pods seulement, 404 sinon)
 est une seconde barrière si `websecure` était un jour exposée.
 
@@ -91,7 +91,7 @@ Traefik, CrowdSec).
 
 **Identité.** Pocket ID (`https://auth.cluster.theomorin.com`, namespace `auth`, base CNPG
 `auth-pg`) : fournisseur OIDC, connexion par passkey uniquement, groupe `admins`.
-- Apps avec OIDC (ArgoCD, Grafana…) : un client Pocket ID par app, en client confidentiel.
+- Apps avec OIDC (ArgoCD, Grafana, Wazuh…) : un client Pocket ID par app, en client confidentiel.
   L'app joint l'émetteur par son nom (CoreDNS → Traefik), avec un certificat public. ArgoCD : groupe
   `admins` → `role:admin`, aucun droit par défaut, compte local désactivé.
 - Apps sans login : middleware Traefik `auth/sso` (oauth2-proxy, client Pocket ID `SSO`),
@@ -134,7 +134,7 @@ routage NetBird sur les nœuds).
 
 | Namespace | Qui peut entrer |
 |---|---|
-| `traefik` | `tunnel` (9443) ← cloudflared ; `websecure` (443) ← relais NetBird, argocd-server, oauth2-proxy |
+| `traefik` | `tunnel` (9443) ← cloudflared ; `websecure` (443) ← relais NetBird, argocd-server, oauth2-proxy, indexer et dashboard Wazuh |
 | `cloudflared` | rien ; sortie : DNS, Traefik 9443, Internet 7844/443 |
 | `argocd` | argocd-server ← Traefik (8080) ; autres composants : policies du chart |
 | `auth` | Pocket ID, oauth2-proxy ← Traefik |

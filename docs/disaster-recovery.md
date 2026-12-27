@@ -66,6 +66,9 @@ désactivé (`admin.enabled`, `terraform/modules/argocd/values.yaml`).
    - `SSO` (oauth2-proxy) : callback `https://sso.cluster.theomorin.com/oauth2/callback`, PKCE
      activé. Resceller `oauth2-proxy/sealed-secret.yml` dans argocd_registry (clés `client-id`,
      `client-secret`, `cookie-secret`).
+   - `Wazuh` : callback `https://wazuh.cluster.theomorin.com/auth/openid/login`, sans PKCE. Lancer
+     `kubernetes/system/wazuh/seal-sso.sh` dans argocd_registry, puis pousser. D'ici là, le compte
+     `admin` de Wazuh fonctionne.
 
 ## Le Mac est perdu
 
