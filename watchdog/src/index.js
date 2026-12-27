@@ -1,7 +1,9 @@
-// Veilleur : chaque minute, Wazuh lui envoie la liste des nœuds vivants. Il prévient, par ntfy et
-// par e-mail, quand un nœud manque à la liste ou quand Wazuh lui-même se tait.
+// Veilleur : chaque minute, Wazuh lui envoie la liste des nœuds vivants, et toutes les 5 minutes
+// les alertes importantes s'il y en a. Il prévient par Bark (iPhone) et par e-mail.
 // Il tourne chez Cloudflare, donc il survit à une panne du cluster entier.
 import { DurableObject } from "cloudflare:workers";
+import { describeAlerts, describeDown, describeSilence, names, time } from "./messages.js";
+import { sendBark } from "./bark.js";
 
 const MINUTE = 60_000;
 const REMINDER = 24 * 60 * MINUTE;
@@ -9,33 +11,29 @@ const RETRY = 5 * MINUTE;
 // Un nœud doit manquer deux fois de suite : au retour de Wazuh, la première liste est incomplète.
 const MISSES = 2;
 
-const paris = (ms) =>
-  new Date(ms).toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short", timeStyle: "short" });
-
 export class Watchdog extends DurableObject {
+  // `alive` associe chaque nœud vivant à l'heure de son dernier événement.
   async beat(alive) {
     const { storage } = this.ctx;
     const now = Date.now();
     const state = await this.load();
-    const back = state.down.filter((node) => alive.includes(node));
+    const { NODES } = this.env;
+    const back = state.down.filter((node) => node in alive);
 
-    for (const node of this.env.NODES) state.misses[node] = alive.includes(node) ? 0 : (state.misses[node] ?? 0) + 1;
-    const lost = this.env.NODES.filter((node) => state.misses[node] >= MISSES && !state.down.includes(node));
+    for (const node of NODES) state.misses[node] = node in alive ? 0 : (state.misses[node] ?? 0) + 1;
+    const lost = NODES.filter((node) => state.misses[node] >= MISSES && !state.down.includes(node));
     state.down = state.down.filter((node) => !back.includes(node)).concat(lost);
 
-    if (state.silent) state.pending.push({ id: crypto.randomUUID(), title: "Wazuh est de retour", text: `Reprise le ${paris(now)}.` });
-    if (lost.length) {
-      state.pending.push({
-        id: crypto.randomUUID(),
-        title: `${lost.join(", ")} ne répond plus`,
-        text:
-          `Constaté le ${paris(now)}. Le nœud est en panne, ou seulement son agent Wazuh.\n` +
-          "À regarder : kubectl get nodes, puis systemctl status wazuh-agent sur le nœud.",
-        urgent: true,
-      });
+    if (state.silent) {
+      this.queue(state, { title: "Wazuh est de retour", text: `Silence de ${time(state.lastBeat)} à ${time(now)}.` });
     }
-    if (back.length) state.pending.push({ id: crypto.randomUUID(), title: `${back.join(", ")} est de retour`, text: `Reprise le ${paris(now)}.` });
+    if (lost.length) this.queue(state, describeDown(lost, state.seen, NODES.filter((node) => node in alive)));
+    if (back.length) {
+      const since = back.map((node) => `${node} : absent de ${time(state.seen[node])} à ${time(now)}.`);
+      this.queue(state, { title: `${names(back)} de retour`, text: since.join("\n") });
+    }
 
+    Object.assign(state.seen, alive);
     state.silent = false;
     state.lastBeat = now;
     await storage.put("state", state);
@@ -44,22 +42,19 @@ export class Watchdog extends DurableObject {
     await this.deliver();
   }
 
+  async alerts(report) {
+    const state = await this.load();
+    this.queue(state, describeAlerts(report));
+    await this.ctx.storage.put("state", state);
+    await this.deliver();
+  }
+
   async alarm() {
     const { storage } = this.ctx;
     const state = await this.load();
     const { lastBeat } = state;
     // Une alarme rejouée pour un message non parti ne doit pas en ajouter un second.
-    if (!state.pending.some((message) => message.silence)) {
-      state.pending.push({
-        id: crypto.randomUUID(),
-        title: "Wazuh ne répond plus",
-        text:
-          `Dernier signe de vie : ${paris(lastBeat)}. Wazuh, sgp2 ou tout le cluster est en panne : ` +
-          "aucune alerte n'est garantie.\nÀ regarder : kubectl get nodes, puis kubectl -n wazuh get pods.",
-        urgent: true,
-        silence: true,
-      });
-    }
+    if (!state.pending.some((message) => message.silence)) this.queue(state, describeSilence(lastBeat, state.down));
     state.silent = true;
     await storage.put("state", state);
     const delivered = await this.deliver();
@@ -68,47 +63,51 @@ export class Watchdog extends DurableObject {
   }
 
   async load() {
-    return (await this.ctx.storage.get("state")) ?? { lastBeat: 0, silent: false, down: [], misses: {}, pending: [] };
+    const empty = { lastBeat: 0, silent: false, down: [], misses: {}, seen: {}, pending: [] };
+    return { ...empty, ...(await this.ctx.storage.get("state")) };
+  }
+
+  queue(state, message) {
+    state.pending.push({ id: crypto.randomUUID(), ...message });
+  }
+
+  // Un seul envoi à la fois, sinon deux appels simultanés enverraient le même message.
+  deliver() {
+    this.delivering ??= this.flush().finally(() => (this.delivering = null));
+    return this.delivering;
   }
 
   // Un message reste en attente tant qu'aucun des deux canaux ne l'a accepté.
-  async deliver() {
+  async flush() {
     while (true) {
-      const state = await this.load();
-      const [message] = state.pending;
+      const [message] = (await this.load()).pending;
       if (!message) return true;
-      const results = await Promise.allSettled([this.ntfy(message), this.mail(message)]);
-      for (const { reason } of results) if (reason) console.error("Envoi échoué", String(reason));
-      if (results.every(({ status }) => status === "rejected")) return false;
+      const bark = await this.attempt(() => sendBark(this.env, message));
+      const mail = await this.attempt(() => this.mail(message, bark));
+      if (bark && mail) return false;
       const latest = await this.load();
       latest.pending = latest.pending.filter(({ id }) => id !== message.id);
       await this.ctx.storage.put("state", latest);
     }
   }
 
-  async ntfy({ title, text, urgent }) {
-    const { origin, pathname } = new URL(this.env.NTFY_URL);
-    const response = await fetch(origin, {
-      method: "POST",
-      signal: AbortSignal.timeout(10_000),
-      body: JSON.stringify({
-        topic: pathname.slice(1),
-        title,
-        message: text,
-        priority: urgent ? 5 : 3,
-        tags: [urgent ? "rotating_light" : "white_check_mark"],
-      }),
-    });
-    await response.body?.cancel();
-    if (!response.ok) throw new Error(`ntfy : ${response.status}`);
+  // Renvoie l'erreur, ou rien si l'envoi a réussi.
+  async attempt(send) {
+    try {
+      await send();
+    } catch (error) {
+      console.error("Envoi échoué", String(error));
+      return String(error);
+    }
   }
 
-  async mail({ title, text }) {
+  async mail({ title, text, details }, barkError) {
+    const note = barkError ? `\n\nBark n'a pas reçu ce message (${barkError}).` : "";
     await this.env.EMAIL.send({
       from: { email: this.env.MAIL_FROM, name: "Veilleur" },
       to: this.env.MAIL_TO,
       subject: title,
-      text,
+      text: (details ?? text) + note,
     });
   }
 }
@@ -120,6 +119,15 @@ async function sameSecret(a, b) {
   return crypto.subtle.timingSafeEqual(x, y);
 }
 
+function parseAlerts(text) {
+  try {
+    const report = JSON.parse(text);
+    return Array.isArray(report.hits?.hits) && report.hits.hits.length ? report : null;
+  } catch {
+    return null;
+  }
+}
+
 export default {
   async fetch(request, env) {
     if (request.method !== "POST" || new URL(request.url).pathname !== "/beat") {
@@ -129,9 +137,16 @@ export default {
     if (!env.TOKEN || !(await sameSecret(sent, `Bearer ${env.TOKEN}`))) {
       return new Response(null, { status: 401 });
     }
-    const [prefix, ...alive] = (await request.text()).trim().split(/\s+/);
-    if (prefix !== "alive:") return new Response(null, { status: 400 });
-    await env.WATCHDOG.getByName("wazuh").beat(alive);
+    const watchdog = env.WATCHDOG.getByName("wazuh");
+    const text = (await request.text()).trim();
+    if (text.startsWith("alive:")) {
+      const nodes = text.slice("alive:".length).split(/\s+/).filter(Boolean);
+      await watchdog.beat(Object.fromEntries(nodes.map((node) => node.split("=")).map(([n, at]) => [n, Number(at) || Date.now()])));
+      return new Response(null, { status: 204 });
+    }
+    const report = parseAlerts(text);
+    if (!report) return new Response(null, { status: 400 });
+    await watchdog.alerts(report);
     return new Response(null, { status: 204 });
   },
 };
