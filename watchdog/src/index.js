@@ -1,5 +1,5 @@
-// Veilleur : chaque minute, Wazuh lui envoie la liste des nœuds vivants, et toutes les 5 minutes
-// les alertes importantes s'il y en a. Il prévient sur Discord et par e-mail.
+// Veilleur : chaque minute, Wazuh lui envoie la liste des nœuds vivants et, s'il y en a, les signes
+// d'intrusion et les alertes importantes. Il prévient sur Discord et par e-mail.
 // Il tourne chez Cloudflare, donc il survit à une panne du cluster entier.
 import { DurableObject } from "cloudflare:workers";
 import { describeAlerts, describeDown, describeSilence, names, time } from "./messages.js";
@@ -10,6 +10,8 @@ const REMINDER = 24 * 60 * MINUTE;
 const RETRY = 5 * MINUTE;
 // Un nœud doit manquer deux fois de suite : au retour de Wazuh, la première liste est incomplète.
 const MISSES = 2;
+// Wazuh renvoie une même alerte pendant 20 minutes au plus : au-delà, inutile de s'en souvenir.
+const REMEMBER = 60 * MINUTE;
 
 export class Watchdog extends DurableObject {
   // `alive` associe chaque nœud vivant à l'heure de son dernier événement.
@@ -42,9 +44,14 @@ export class Watchdog extends DurableObject {
     await this.deliver();
   }
 
-  async alerts(report) {
+  async alerts({ url, hits: { hits, total } }) {
+    const now = Date.now();
     const state = await this.load();
-    this.queue(state, describeAlerts(report));
+    const fresh = hits.filter(({ _id }) => !(_id in state.reported));
+    if (!fresh.length) return;
+    state.reported = Object.fromEntries(Object.entries(state.reported).filter(([, at]) => now - at < REMEMBER));
+    for (const { _id } of fresh) state.reported[_id] = now;
+    this.queue(state, describeAlerts({ url, hits: fresh, truncated: (total?.value ?? 0) > hits.length }));
     await this.ctx.storage.put("state", state);
     await this.deliver();
   }
@@ -63,7 +70,7 @@ export class Watchdog extends DurableObject {
   }
 
   async load() {
-    const empty = { lastBeat: 0, silent: false, down: [], misses: {}, seen: {}, pending: [] };
+    const empty = { lastBeat: 0, silent: false, down: [], misses: {}, seen: {}, reported: {}, pending: [] };
     return { ...empty, ...(await this.ctx.storage.get("state")) };
   }
 

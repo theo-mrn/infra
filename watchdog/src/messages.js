@@ -42,26 +42,49 @@ export function describeSilence(lastBeat, down) {
   };
 }
 
+// Événements bruts, sans règle Wazuh : titre, et s'il faut faire sonner le téléphone.
+const EVENTS = {
+  "logged-in": ["Connexion SSH inhabituelle", true],
+  "user-created": ["Compte créé", true],
+  "user-deleted": ["Compte supprimé", true],
+  "user-added-to-group": ["Compte ajouté à un groupe d'administration", true],
+  "password-changed": ["Mot de passe changé", true],
+  "authentication-failure": ["Échec de connexion", false],
+};
+
+function classify({ wazuh, event, file, process }) {
+  const node = wazuh.agent?.name ?? "?";
+  if (wazuh.rule) {
+    const { level, title } = wazuh.rule;
+    return { node, heading: `${LEVELS[level] ?? level} · ${node} · ${title}`, urgent: level === "critical", rank: SEVERITY.indexOf(level) };
+  }
+  let [title, urgent] = EVENTS[event?.action] ?? [`Événement ${event?.action ?? "inconnu"}`, true];
+  if (file?.path?.includes("/.ssh/")) [title, urgent] = ["Clés SSH autorisées modifiées", true];
+  else if (event?.action === "authentication-failure" && process?.name === "sudo") title = "sudo refusé";
+  return { node, heading: `${title} · ${node}`, urgent, rank: urgent ? 0 : 2 };
+}
+
 // Les alertes identiques d'un même nœud sont réunies, la plus grave d'abord.
 function group(hits) {
   const groups = new Map();
   for (const { _source: source } of hits) {
-    const { agent, rule } = source.wazuh;
-    const key = `${agent?.name}\n${rule.title}`;
-    if (!groups.has(key)) groups.set(key, { node: agent?.name ?? "?", rule, events: [] });
-    groups.get(key).events.push({ ...source, at: Date.parse(source["@timestamp"]) });
+    const kind = classify(source);
+    if (!groups.has(kind.heading)) groups.set(kind.heading, { ...kind, events: [] });
+    groups.get(kind.heading).events.push({ ...source, at: Date.parse(source["@timestamp"]) });
   }
   for (const { events } of groups.values()) events.sort((a, b) => a.at - b.at);
-  return [...groups.values()].sort((a, b) => SEVERITY.indexOf(a.rule.level) - SEVERITY.indexOf(b.rule.level));
+  return [...groups.values()].sort((a, b) => a.rank - b.rank);
 }
 
-function facts({ rule, events }) {
+function facts({ events }) {
   const all = (read) => [...new Set(events.map(read).flat().filter(Boolean).map(String))].slice(0, 5).join(", ");
   const [first, last] = [events[0].at, events.at(-1).at];
-  const technique = rule.mitre?.technique;
+  const technique = events[0].wazuh.rule?.mitre?.technique;
   return [
     ["Quand", `${events.length} fois, ${time(first) === time(last) ? "" : `de ${time(first)} `}à ${time(last)}`],
-    ["Compte", all((e) => e.user?.name)],
+    ["Compte", all((e) => e.user?.target?.name ?? e.user?.name)],
+    ["Groupe", all((e) => e.group?.name)],
+    ["Par", all((e) => e.user?.target?.name && e.user.name)],
     ["Depuis", all((e) => e.source?.ip)],
     ["Commande", cut(all((e) => e.process?.command_line), 200)],
     ["Fichier", cut(all((e) => e.file?.path), 200)],
@@ -69,31 +92,28 @@ function facts({ rule, events }) {
   ].filter(([, value]) => value);
 }
 
-export function describeAlerts({ url, hits }) {
-  const groups = group(hits.hits);
-  const total = hits.total?.value ?? hits.hits.length;
-  const missing = total - hits.hits.length;
-  const more = missing > 0 ? [`Et ${missing} autre(s), à voir dans Wazuh.`] : [];
-  const heading = ({ node, rule }) => `${LEVELS[rule.level] ?? rule.level} · ${node} · ${rule.title}`;
+export function describeAlerts({ url, hits, truncated }) {
+  const groups = group(hits);
+  const more = truncated ? ["Il y en a d'autres, à voir dans Wazuh."] : [];
   const single = groups.length === 1;
 
   const text = groups.map((g) => {
     const lines = facts(g).filter(([label]) => label !== "Technique").map(([label, value]) => `${label} : ${value}`);
-    return single ? lines.join("\n") : `${heading(g)}\n${lines.join(" · ")}`;
+    return single ? lines.join("\n") : `${g.heading}\n${lines.join(" · ")}`;
   });
   const journal = (g) =>
     g.events.slice(-LOG_LINES).map((e) => `[${dateTime(e.at)}] ${cut(e.event?.original ?? "(pas de journal)", 600)}`).join("\n");
   const details = groups.map((g) =>
-    [heading(g), ...facts(g).map(([label, value]) => `- ${label} : ${value}`), "", "Journal :", journal(g)].join("\n"),
+    [g.heading, ...facts(g).map(([label, value]) => `- ${label} : ${value}`), "", "Journal :", journal(g)].join("\n"),
   );
 
   return {
-    title: single ? cut(heading(groups[0]), 150) : `${total} alertes · ${names([...new Set(groups.map(({ node }) => node))])}`,
+    title: single ? cut(groups[0].heading, 150) : `${hits.length} alertes · ${names([...new Set(groups.map(({ node }) => node))])}`,
     text: [...text, ...more].join("\n\n"),
     details: [...details, ...more, ...(url ? [`Ouvrir Wazuh : ${url}`] : [])].join("\n\n"),
     // Avec plusieurs natures d'alertes, il n'y a pas la place de montrer aussi le journal.
     logs: single ? journal(groups[0]) : "",
-    urgent: groups[0].rule.level === "critical",
+    urgent: groups.some(({ urgent }) => urgent),
     url,
   };
 }
