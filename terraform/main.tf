@@ -164,7 +164,7 @@ module "argocd" {
     "traefik", "traefik-extras", "cloudflared",
     "kourrier", "kourrier-extras",
     "coredns", "pocket-id", "oauth2-proxy", "data-network-policies",
-    "vtt", "whoiam-prod", "wazuh", "checkup",
+    "vtt", "whoiam-prod", "wazuh", "checkup", "finance", "cursus",
   ]
 
   depends_on = [terraform_data.kubeconfig]
