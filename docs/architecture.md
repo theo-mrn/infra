@@ -170,7 +170,7 @@ aux admins NetBird : autoriser `namespace netbird`, `app.kubernetes.io/name: net
 - Correctifs : paquets mis à jour au provisionnement (`system`), puis chaque jour par
   unattended-upgrades. kured (argocd_registry) redémarre les nœuds qui le demandent, un à la
   fois, vidés d'abord, entre 3 h et 6 h (Paris). Un nœud qui ne se vide pas en 15 min n'est pas
-  redémarré. Redémarrer master coupe l'API quelques minutes ; Traefik (2 réplicas sur deux nœuds) continue de servir.
+  redémarré, et bloque les autres : une base CNPG à une seule instance doit avoir `enablePDB: false`. Redémarrer master coupe l'API quelques minutes ; Traefik (2 réplicas sur deux nœuds) continue de servir.
 
 ## Données et sauvegardes
 
