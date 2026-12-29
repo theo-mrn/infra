@@ -76,7 +76,7 @@ export function describeSolved(solved) {
 
 // Événements bruts, sans règle Wazuh : titre, et s'il faut faire sonner le téléphone.
 const EVENTS = {
-  "logged-in": ["Connexion SSH inhabituelle", true],
+  "logged-in": ["Connexion inhabituelle", true],
   "user-created": ["Compte créé", true],
   "user-deleted": ["Compte supprimé", true],
   "user-added-to-group": ["Compte ajouté à un groupe d'administration", true],
@@ -93,6 +93,8 @@ function classify({ wazuh, event, file, process }) {
   let [title, urgent] = EVENTS[event?.action] ?? [`Événement ${event?.action ?? "inconnu"}`, true];
   if (file?.path?.includes("/.ssh/")) [title, urgent] = ["Clés SSH autorisées modifiées", true];
   else if (event?.action === "authentication-failure" && process?.name === "sudo") title = "sudo refusé";
+  else if (event?.action === "logged-in" && process?.name?.startsWith("sshd")) title = "Connexion SSH inhabituelle";
+  else if (event?.action === "logged-in" && process?.name === "su") title = "Changement de compte (su)";
   return { node, heading: `${title} · ${node}`, urgent, rank: urgent ? 0 : 2 };
 }
 
