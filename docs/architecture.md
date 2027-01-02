@@ -4,10 +4,12 @@
 
 | Nœud | Fournisseur | Ressources | Rôle |
 |---|---|---|---|
-| master | Hostinger KVM 2 (DC 15) | 2 vCPU, 8 Go | k3s server (control-plane, non tainté) |
+| master | Hostinger KVM 2 (DC 15) | 2 vCPU, 8 Go | k3s server (control-plane, taint `node-role.kubernetes.io/control-plane:PreferNoSchedule`) |
 | worker | Hostinger KVM 2 (DC 15) | 2 vCPU, 8 Go | agent |
 | worker2 | Hostinger KVM 2 (DC 25, Düsseldorf) | 2 vCPU, 8 Go | agent |
 | sgp1, sgp2 | OVH VPS (Singapour) | 6 vCPU, 12 Go | agents, taint `infra.theomorin.com/region=ap-sg:NoSchedule` |
+| gcp-us | GCP Always Free (`us-east1-b`, `e2-micro`) | 2 vCPU (partagés), 1 Go (+ 2 Go swap), 30 Go `pd-standard` | hors-cluster : `https://gatus.cluster.theomorin.com` (DNS privé NetBird + TLS natif Gatus via `lego` DNS-01 + proxy CORS `gatus-proxy`) + exit node US (`vpn-exit-us`) |
+| oci-paris | OCI Always Free (`eu-paris-1`, `VM.Standard.A1.Flex`) | 4 OCPU ARM64, 24 Go, 100 Go | agent k3s (`v1.37.2+k3s1`, NAT 1:1 `flannel-external-ip`), sans taint (multi-arch par défaut ; workloads `amd64`-only épinglés via `kubernetes.io/arch: amd64`), `ssh oci-paris`, zéro port TCP public |
 
 Ubuntu 26.04, k3s v1.37.2. Singapour est à ~160 ms de l'Europe : rien n'y tourne sans
 toleration explicite, VTT et ses bases restent en Europe.

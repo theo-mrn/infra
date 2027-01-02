@@ -1,0 +1,24 @@
+[Unit]
+Description=Proxy TLS/CORS minimal pour Gatus
+After=network-online.target netbird.service gatus.service
+Wants=gatus.service
+
+[Service]
+Restart=always
+RestartSec=5
+ExecStartPre=-/usr/bin/podman rm -f gatus-proxy
+ExecStart=/usr/bin/podman run --rm --name gatus-proxy \
+  --network=host \
+  --user 65001:65001 \
+  --read-only \
+  --tmpfs /tmp:rw,noexec,nosuid,size=8m,mode=1777 \
+  --cap-drop=ALL \
+  --security-opt=no-new-privileges \
+  --entrypoint /usr/sbin/nginx \
+  -v /etc/gatus/nginx.conf:/etc/gatus/nginx.conf:ro \
+  -v /var/lib/gatus-tls/certificates:/tls:ro \
+  ${nginx_image} -g "daemon off;" -c /etc/gatus/nginx.conf
+ExecStop=/usr/bin/podman stop -t 10 gatus-proxy
+
+[Install]
+WantedBy=multi-user.target

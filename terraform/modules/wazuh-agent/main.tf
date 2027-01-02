@@ -1,11 +1,17 @@
 locals {
   ssh_opts = "-i ${pathexpand(var.ssh_key)} -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
 
+  sha256_by_arch = {
+    amd64 = "fd42696db8287c95f284d092d6377552d87079fdd248a22016602863d573919b"
+    arm64 = "defe3c4f0f1f97cead28f280d0792e430d4bc60ca2a441bc5f6362931b51fff7"
+  }
+
   # L'agent ne doit jamais être plus récent que le manager : mettre à jour le manager d'abord.
   install_script = templatefile("${path.module}/templates/install.sh.tftpl", {
     name    = var.name
     version = "5.0.0"
-    sha256  = "fd42696db8287c95f284d092d6377552d87079fdd248a22016602863d573919b"
+    arch    = var.arch
+    sha256  = local.sha256_by_arch[var.arch]
   })
 }
 

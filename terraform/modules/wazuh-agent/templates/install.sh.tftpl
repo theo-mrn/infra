@@ -5,7 +5,7 @@ set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l
 
 keys=/var/ossec/etc/client.keys
-deb=/var/cache/wazuh-agent/wazuh-agent_${version}_amd64.deb
+deb=/var/cache/wazuh-agent/wazuh-agent_${version}_${arch}.deb
 token=$(cat)
 
 if [ ! -s "$keys" ] && [ -z "$token" ]; then
@@ -16,7 +16,7 @@ fi
 installed=$(dpkg-query -W -f='$${Version}' wazuh-agent 2>/dev/null || true)
 if [ "$installed" != "${version}-1" ]; then
   install -d -m 755 /var/cache/wazuh-agent
-  curl -fsSL -o "$deb" "https://packages.wazuh.com/production/5.x/apt/pool/main/w/wazuh-agent/wazuh-agent_${version}_amd64.deb"
+  curl -fsSL -o "$deb" "https://packages.wazuh.com/production/5.x/apt/pool/main/w/wazuh-agent/wazuh-agent_${version}_${arch}.deb"
   echo "${sha256}  $deb" | sha256sum -c --quiet
   # Le paquet lit ces variables à la première installation, et garde la configuration ensuite
   WAZUH_ENROLLMENT_TOKEN="$token" WAZUH_AGENT_NAME="${name}" \

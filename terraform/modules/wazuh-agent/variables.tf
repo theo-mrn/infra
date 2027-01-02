@@ -25,3 +25,14 @@ variable "manager_address" {
   description = "IP fixe du Service wazuh-agents (argocd_registry), présente dans son certificat"
   type        = string
 }
+
+variable "arch" {
+  description = "Architecture Debian du paquet wazuh-agent (amd64 ou arm64)"
+  type        = string
+  default     = "amd64"
+
+  validation {
+    condition     = contains(["amd64", "arm64"], var.arch)
+    error_message = "arch doit être amd64 ou arm64."
+  }
+}

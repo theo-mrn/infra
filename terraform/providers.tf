@@ -22,6 +22,8 @@ terraform {
     random     = { source = "hashicorp/random", version = "~> 3.7" }
     time       = { source = "hashicorp/time", version = "~> 0.13" }
     local      = { source = "hashicorp/local", version = "~> 2.5" }
+    google     = { source = "hashicorp/google", version = "~> 6.0" }
+    oci        = { source = "oracle/oci", version = "~> 6.0" }
   }
 }
 
@@ -53,4 +55,16 @@ provider "helm" {
 # Token fourni par ./tf.sh (gh auth token)
 provider "github" {
   owner = "theo-mrn"
+}
+
+# Identifiants ADC (`gcloud auth application-default login`).
+provider "google" {
+  project = var.gcp_project_id
+  region  = var.gcp_region
+}
+
+# Identifiants locaux (~/.oci/config, profil DEFAULT).
+provider "oci" {
+  auth                = "APIKey"
+  config_file_profile = "DEFAULT"
 }

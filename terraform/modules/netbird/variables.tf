@@ -25,3 +25,8 @@ variable "service_ports" {
   description = "Ports TCP des Services joignables par les admins"
   type        = list(string)
 }
+
+variable "gatus_domain" {
+  description = "Nom DNS privé de Gatus sur gcp-us (résolu directement par NetBird)"
+  type        = string
+}

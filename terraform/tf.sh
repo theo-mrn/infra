@@ -10,6 +10,10 @@ export NB_PAT="$(kc netbird-pat)"
 export GITHUB_TOKEN="$(gh auth token)"
 # Secret du client OIDC ArgoCD dans Pocket ID
 export TF_VAR_argocd_oidc_client_secret="$(kc pocket-id-argocd-client-secret)"
+# Webhook Discord partagé avec watchdog (alertes Gatus sur gcp-us)
+export TF_VAR_discord_webhook_url="$(kc wazuh-discord-url)"
+# Jeton Cloudflare DNS-01 (certificat TLS de Gatus sur gcp-us)
+export TF_VAR_cloudflare_dns_token="$(kc cloudflare-dns-theomorin-token)"
 # State S3 : utilisateur IAM dédié terraform-state (pas le profil AWS par défaut)
 unset AWS_PROFILE
 export AWS_ACCESS_KEY_ID="$(kc aws-tfstate-access-key)"

@@ -1,0 +1,32 @@
+#!/bin/bash
+set -euo pipefail
+
+CERT_DIR="/var/lib/gatus-tls/certificates"
+CERT_FILE="$CERT_DIR/${gatus_domain}.crt"
+KEY_FILE="$CERT_DIR/${gatus_domain}.key"
+
+old_hash=""
+[ -f "$CERT_FILE" ] && old_hash=$(sha256sum "$CERT_FILE" | awk '{print $1}')
+
+/usr/bin/podman run --rm \
+  --network=host \
+  --env-file /etc/gatus/cloudflare.env \
+  -v /var/lib/gatus-tls:/data:rw \
+  ${lego_image} \
+  run \
+  --accept-tos \
+  --email "${acme_email}" \
+  --path /data \
+  --dns cloudflare \
+  --dns.resolvers 1.1.1.1:53 \
+  --domains "${gatus_domain}" \
+  --renew-days 30
+
+chgrp -R 65001 "$CERT_DIR"
+chmod 750 /var/lib/gatus-tls "$CERT_DIR"
+chmod 640 "$CERT_FILE" "$KEY_FILE"
+
+new_hash=$(sha256sum "$CERT_FILE" | awk '{print $1}')
+if [ -n "$old_hash" ] && [ "$old_hash" != "$new_hash" ] && systemctl is-active --quiet gatus-proxy; then
+  systemctl restart gatus-proxy
+fi

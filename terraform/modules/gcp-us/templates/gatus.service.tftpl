@@ -1,0 +1,25 @@
+[Unit]
+Description=Gatus monitoring externe
+After=network-online.target netbird.service
+Wants=network-online.target
+
+[Service]
+Restart=always
+RestartSec=5
+ExecStartPre=-/usr/bin/podman rm -f gatus
+ExecStart=/usr/bin/podman run --rm --name gatus \
+  --network=host \
+  --dns=127.0.0.53 \
+  --user 65001:65001 \
+  --read-only \
+  --tmpfs /tmp:rw,noexec,nosuid,size=16m \
+  --cap-drop=ALL \
+  --security-opt=no-new-privileges \
+  -e GATUS_CONFIG_PATH=/config/config.yaml \
+  -v /etc/gatus/config.yaml:/config/config.yaml:ro \
+  -v /var/lib/gatus:/data:rw \
+  ${gatus_image}
+ExecStop=/usr/bin/podman stop -t 10 gatus
+
+[Install]
+WantedBy=multi-user.target

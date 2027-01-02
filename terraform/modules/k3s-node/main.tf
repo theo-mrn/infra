@@ -13,10 +13,11 @@ locals {
 
   k3s_config = yamlencode(merge(
     {
-      "node-name"  = var.name
-      "node-ip"    = var.ip
-      "token"      = var.token
-      "node-taint" = var.taints
+      "node-name"        = var.name
+      "node-ip"          = var.ip
+      "node-external-ip" = var.ip
+      "token"            = var.token
+      "node-taint"       = var.taints
       # kubelet refuse de démarrer si les paramètres noyau diffèrent (posés par system.sh)
       "protect-kernel-defaults" = true
       "node-label"              = var.labels
@@ -34,6 +35,7 @@ locals {
       server = {
         "tls-san"               = concat([var.ip], var.api_names)
         "flannel-backend"       = "wireguard-native" # trafic inter-nœuds chiffré
+        "flannel-external-ip"   = true               # indispensable pour les nœuds derrière NAT 1:1 (ex. OCI)
         "secrets-encryption"    = true
         "write-kubeconfig-mode" = "0600"
         "disable"               = ["traefik"] # déployé par ArgoCD

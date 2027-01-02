@@ -41,6 +41,7 @@ module "netbird" {
   # 443 Traefik websecure, qui sert les dashboards internes *.cluster.theomorin.com.
   service_ports    = ["5432", "443"]
   internal_domains = ["cluster.theomorin.com"]
+  gatus_domain     = var.gatus_domain
 }
 
 resource "random_password" "k3s_token" {
@@ -57,7 +58,7 @@ module "node" {
   netbird_host = "${each.key}.${local.netbird_domain}"
   initial_user = local.nodes[each.key].initial_user
   rebuilt_at   = try(module.hostinger.rebuilt_at[each.key], "sans-reinstallation")
-  peer_ips     = sort([for n in local.nodes : n.ip])
+  peer_ips     = sort(concat([for n in local.nodes : n.ip], [module.oci_paris.public_ip]))
   ssh_key      = var.ssh_key
 
   ssh_authorized_keys = local.ssh_authorized_keys
@@ -102,7 +103,7 @@ resource "local_file" "ssh_config" {
     # Généré par Terraform (terraform/main.tf) : ne pas modifier à la main.
     # StrictHostKeyChecking accept-new : le pair NetBird est déjà authentifié par WireGuard,
     # on accepte la clé d'hôte d'un nœud neuf ou réinstallé ; une clé qui change reste refusée.
-    %{for name in sort(keys(local.nodes))~}
+    %{for name in sort(concat(keys(local.nodes), ["gcp-us", "oci-paris"]))~}
 
     Host ${name}
         HostName ${name}.${local.netbird_domain}
@@ -138,7 +139,7 @@ module "netbird_pods" {
   router_setup_key   = module.netbird.router_setup_key
   vpn_exit_setup_key = module.netbird.vpn_exit_setup_key
   vpn_exit_node      = "worker2"
-  node_ips           = sort([for n in local.nodes : n.ip])
+  node_ips           = sort(concat([for n in local.nodes : n.ip], [module.oci_paris.public_ip]))
 
   depends_on = [terraform_data.kubeconfig]
 }
@@ -168,4 +169,115 @@ module "argocd" {
   ]
 
   depends_on = [terraform_data.kubeconfig]
+}
+
+# Nœud autonome hors-cluster (GCP Always Free us-east1) : Gatus (monitoring externe) + exit node US NetBird.
+module "gcp_us" {
+  source = "./modules/gcp-us"
+
+  zone                 = var.gcp_zone
+  ssh_key              = var.ssh_key
+  ssh_authorized_keys  = local.ssh_authorized_keys
+  netbird_setup_key    = module.netbird.gcp_us_setup_key
+  netbird_range        = local.netbird_range
+  netbird_host         = "gcp-us.${local.netbird_domain}"
+  discord_webhook_url  = var.discord_webhook_url
+  gatus_domain         = var.gatus_domain
+  acme_email           = var.acme_email
+  cloudflare_dns_token = var.cloudflare_dns_token
+
+  depends_on = [module.netbird]
+}
+
+# DNS privé NetBird de Gatus (prioritaire sur CoreDNS) : reste joignable si tout k3s tombe.
+data "netbird_peer" "gcp_us" {
+  name       = "gcp-us"
+  depends_on = [module.gcp_us]
+}
+
+resource "netbird_dns_record" "gatus" {
+  zone_id = module.netbird.gatus_dns_zone_id
+  name    = var.gatus_domain
+  type    = "A"
+  content = data.netbird_peer.gcp_us.ip
+  ttl     = 300
+}
+
+# Agent k3s ARM64 hors module k3s-node (VM Always Free eu-paris-1, NAT 1:1 OCI, sans taint).
+module "oci_paris" {
+  source = "./modules/oci-paris"
+
+  compartment_id      = var.oci_tenancy_ocid
+  ssh_key             = var.ssh_key
+  ssh_authorized_keys = local.ssh_authorized_keys
+  netbird_setup_key   = module.netbird.oci_paris_setup_key
+  netbird_range       = local.netbird_range
+  netbird_host        = "oci-paris.${local.netbird_domain}"
+  peer_ips            = sort([for n in local.nodes : n.ip])
+
+  depends_on = [module.netbird]
+}
+
+locals {
+  oci_paris_k3s_config = yamlencode({
+    "node-name"               = "oci-paris"
+    "node-ip"                 = module.oci_paris.private_ip
+    "node-external-ip"        = module.oci_paris.public_ip
+    "server"                  = "https://${local.nodes[local.server].ip}:6443"
+    "token"                   = random_password.k3s_token.result
+    "protect-kernel-defaults" = true
+    "node-label" = [
+      "topology.kubernetes.io/region=eu",
+      "topology.kubernetes.io/zone=oci-paris-ad1",
+      "infra.theomorin.com/provider=oci",
+    ]
+    "kubelet-arg" = [
+      "kube-reserved=memory=768Mi",
+      "system-reserved=memory=256Mi",
+      "eviction-hard=memory.available<300Mi,nodefs.available<5%,imagefs.available<5%",
+    ]
+  })
+}
+
+resource "terraform_data" "oci_paris_k3s" {
+  triggers_replace = [
+    module.oci_paris.instance_id,
+    nonsensitive(sha256(local.oci_paris_k3s_config)),
+    var.k3s_version,
+  ]
+  depends_on = [module.oci_paris, module.node]
+
+  connection {
+    host        = "oci-paris.${local.netbird_domain}"
+    user        = "ubuntu"
+    private_key = file(pathexpand(var.ssh_key))
+  }
+
+  provisioner "file" {
+    content     = local.oci_paris_k3s_config
+    destination = "/home/ubuntu/k3s.yaml"
+  }
+
+  provisioner "remote-exec" {
+    inline = [
+      "set -eu",
+      "sudo install -D -m 600 /home/ubuntu/k3s.yaml /etc/rancher/k3s/config.yaml && rm -f /home/ubuntu/k3s.yaml",
+      "curl -sfL https://get.k3s.io | sudo env INSTALL_K3S_VERSION=${var.k3s_version} sh -s - agent",
+      "sudo systemctl restart k3s-agent",
+    ]
+  }
+}
+
+module "wazuh_agent_oci_paris" {
+  source = "./modules/wazuh-agent"
+
+  name            = "oci-paris"
+  arch            = "arm64"
+  netbird_host    = "oci-paris.${local.netbird_domain}"
+  node_id         = terraform_data.oci_paris_k3s.id
+  ssh_key         = var.ssh_key
+  kubeconfig      = "${path.module}/kubeconfig.yml"
+  manager_address = "10.43.0.50"
+
+  depends_on = [terraform_data.kubeconfig, terraform_data.oci_paris_k3s]
 }

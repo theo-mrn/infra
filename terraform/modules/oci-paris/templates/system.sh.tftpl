@@ -1,0 +1,83 @@
+#!/bin/bash
+set -euo pipefail
+
+hostnamectl set-hostname ${hostname}
+
+# Paquets à jour ; purge des règles iptables préinstallées OCI qui entrent en conflit avec ufw.
+export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l
+apt-get -q -o DPkg::Lock::Timeout=600 update
+apt-get -q -y -o DPkg::Lock::Timeout=600 purge iptables-persistent netfilter-persistent || true
+rm -f /etc/iptables/rules.v4 /etc/iptables/rules.v6
+apt-get -q -y -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold full-upgrade
+apt-get -q -y -o DPkg::Lock::Timeout=600 install ufw unattended-upgrades podman
+
+# Clés SSH autorisées (terraform/ssh_keys/), écrites d'un bloc pour ne jamais laisser un fichier partiel.
+install -d -m 700 -o ubuntu -g ubuntu /home/ubuntu/.ssh
+cat > /home/ubuntu/.ssh/authorized_keys.new <<'EOF'
+%{ for k in authorized_keys ~}
+${k}
+%{ endfor ~}
+EOF
+chown ubuntu:ubuntu /home/ubuntu/.ssh/authorized_keys.new
+chmod 600 /home/ubuntu/.ssh/authorized_keys.new
+mv /home/ubuntu/.ssh/authorized_keys.new /home/ubuntu/.ssh/authorized_keys
+
+cat > /etc/ssh/sshd_config.d/10-hardening.conf <<'EOF'
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+MaxAuthTries 3
+MaxSessions 2
+LogLevel VERBOSE
+X11Forwarding no
+AllowAgentForwarding no
+AllowTcpForwarding no
+GatewayPorts no
+TCPKeepAlive no
+ClientAliveInterval 300
+ClientAliveCountMax 2
+EOF
+sshd -t
+systemctl try-reload-or-restart ssh
+
+# Paramètres noyau exigés par kubelet (protect-kernel-defaults), posés avant k3s-agent.
+rm -f /etc/sysctl.d/90-oci-paris.conf
+cat > /etc/sysctl.d/90-k3s.conf <<'EOF'
+vm.overcommit_memory = 1
+vm.panic_on_oom = 0
+kernel.panic = 10
+kernel.panic_on_oops = 1
+kernel.keys.root_maxkeys = 1000000
+kernel.keys.root_maxbytes = 25000000
+fs.suid_dumpable = 0
+EOF
+sysctl --quiet --system
+
+# Protocoles réseau inutilisés, core dumps, umask.
+cat > /etc/modprobe.d/disable-unused-protocols.conf <<'EOF'
+install dccp /bin/true
+install sctp /bin/true
+install rds /bin/true
+install tipc /bin/true
+EOF
+printf '* hard core 0\n* soft core 0\n' > /etc/security/limits.d/90-no-core.conf
+if grep -q '^UMASK' /etc/login.defs; then sed -i 's/^UMASK.*/UMASK 027/' /etc/login.defs; else echo 'UMASK 027' >> /etc/login.defs; fi
+
+# Zéro port TCP public : SSH uniquement via NetBird ; UDP 51830 public pour NetBird.
+# Suppression ciblée et idempotente des règles résiduelles OCI (sans couper wt0/NetBird).
+if iptables -C INPUT -p tcp -m state --state NEW -m tcp --dport 22 -j ACCEPT 2>/dev/null; then
+  iptables -D INPUT -p tcp -m state --state NEW -m tcp --dport 22 -j ACCEPT || true
+fi
+if iptables -C INPUT -j REJECT --reject-with icmp-host-prohibited 2>/dev/null; then
+  iptables -D INPUT -j REJECT --reject-with icmp-host-prohibited || true
+fi
+ufw --force reset >/dev/null
+ufw default deny incoming
+ufw default allow outgoing
+ufw allow from ${netbird_range} to any port 22 proto tcp
+ufw allow 51830/udp
+%{ for ip in peer_ips ~}
+ufw allow from ${ip}
+%{ endfor ~}
+ufw allow from 10.42.0.0/16 to any port 10250 proto tcp
+ufw --force enable

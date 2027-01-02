@@ -1,0 +1,146 @@
+web:
+  address: 127.0.0.1
+  port: 8080
+
+storage:
+  type: sqlite
+  path: /data/data.db
+
+ui:
+  title: "Gatus — gcp-us"
+  header: "Supervision externe (us-east1)"
+
+alerting:
+  discord:
+    webhook-url: "${discord_webhook_url}"
+    default-alert:
+      enabled: true
+      failure-threshold: 3
+      success-threshold: 2
+      send-on-resolved: true
+
+endpoints:
+  - name: "Yner App"
+    group: "Public"
+    url: "https://app.yner.fr"
+    interval: 1m
+    conditions:
+      - "[STATUS] == 200"
+      - "[CERTIFICATE_EXPIRATION] > 168h"
+      - "[RESPONSE_TIME] < 5000"
+    alerts:
+      - type: discord
+
+  - name: "Yner API"
+    group: "Public"
+    url: "https://api.yner.fr/healthz"
+    interval: 1m
+    conditions:
+      - "[STATUS] == 200"
+      - "[CERTIFICATE_EXPIRATION] > 168h"
+      - "[RESPONSE_TIME] < 5000"
+    alerts:
+      - type: discord
+
+  - name: "Whoiam"
+    group: "Public"
+    url: "https://whoiam.work"
+    interval: 1m
+    conditions:
+      - "[STATUS] == 200"
+      - "[CERTIFICATE_EXPIRATION] > 168h"
+      - "[RESPONSE_TIME] < 5000"
+    alerts:
+      - type: discord
+
+  - name: "Cursus (Cloudflare Access)"
+    group: "Public"
+    url: "https://cursus.theomorin.com"
+    interval: 2m
+    client:
+      ignore-redirect: true
+    conditions:
+      - "[STATUS] == 302"
+      - "[CERTIFICATE_EXPIRATION] > 168h"
+    alerts:
+      - type: discord
+
+  - name: "Watchdog Cloudflare"
+    group: "Infra"
+    url: "https://watchdog.theomorin.com"
+    interval: 5m
+    conditions:
+      - "[STATUS] == 404"
+      - "[CERTIFICATE_EXPIRATION] > 168h"
+    alerts:
+      - type: discord
+
+  - name: "ArgoCD"
+    group: "Interne"
+    url: "https://argocd.cluster.theomorin.com/healthz"
+    interval: 2m
+    conditions:
+      - "[STATUS] == 200"
+      - "[CERTIFICATE_EXPIRATION] > 168h"
+      - "[RESPONSE_TIME] < 5000"
+    alerts:
+      - type: discord
+
+  - name: "Pocket ID"
+    group: "Interne"
+    url: "https://auth.cluster.theomorin.com/healthz"
+    interval: 2m
+    conditions:
+      - "[STATUS] == 204"
+      - "[CERTIFICATE_EXPIRATION] > 168h"
+      - "[RESPONSE_TIME] < 5000"
+    alerts:
+      - type: discord
+
+  - name: "SSO (oauth2-proxy)"
+    group: "Interne"
+    url: "https://sso.cluster.theomorin.com/oauth2/ping"
+    interval: 2m
+    client:
+      ignore-redirect: true
+    conditions:
+      - "[STATUS] == 302"
+      - "[CERTIFICATE_EXPIRATION] > 168h"
+    alerts:
+      - type: discord
+
+  - name: "Traefik"
+    group: "Interne"
+    url: "https://traefik.cluster.theomorin.com"
+    interval: 2m
+    client:
+      ignore-redirect: true
+    conditions:
+      - "[STATUS] == 302"
+      - "[CERTIFICATE_EXPIRATION] > 168h"
+    alerts:
+      - type: discord
+
+  - name: "Wazuh"
+    group: "Interne"
+    url: "https://wazuh.cluster.theomorin.com"
+    interval: 2m
+    client:
+      ignore-redirect: true
+    conditions:
+      - "[STATUS] == 302"
+      - "[CERTIFICATE_EXPIRATION] > 168h"
+    alerts:
+      - type: discord
+
+  - name: "Finance"
+    group: "Interne"
+    url: "https://finance.cluster.theomorin.com"
+    interval: 2m
+    client:
+      ignore-redirect: true
+    conditions:
+      - "[STATUS] == 302"
+      - "[CERTIFICATE_EXPIRATION] > 168h"
+    alerts:
+      - type: discord

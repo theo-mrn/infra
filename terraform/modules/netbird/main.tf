@@ -143,7 +143,7 @@ resource "netbird_nameserver_group" "cluster" {
   domains                = concat(["cluster.local"], var.internal_domains)
   search_domains_enabled = false
   primary                = false
-  groups                 = [netbird_group.admins.id]
+  groups                 = [netbird_group.admins.id, netbird_group.gcp_us.id]
   enabled                = true
 }
 
@@ -183,4 +183,135 @@ resource "netbird_setup_key" "vpn_exit" {
   type        = "reusable"
   auto_groups = [netbird_group.vpn_exit.id]
   ephemeral   = true
+}
+
+# --- Nœud autonome GCP US (gcp-us : Gatus + exit node US optionnel) ---
+resource "netbird_group" "gcp_us" {
+  name = "gcp-us"
+}
+
+resource "netbird_group" "vpn_exit_us_dst" {
+  name = "vpn-exit-us-dst"
+}
+
+resource "netbird_setup_key" "gcp_us" {
+  name        = "gcp-us"
+  type        = "reusable"
+  auto_groups = [netbird_group.gcp_us.id]
+  ephemeral   = false
+}
+
+resource "netbird_policy" "admins_to_gcp_us" {
+  name    = "admins -> gcp-us"
+  enabled = true
+
+  rule {
+    name          = "SSH et Gatus"
+    action        = "accept"
+    enabled       = true
+    bidirectional = false
+    protocol      = "tcp"
+    ports         = ["22", "443"]
+    sources       = [netbird_group.admins.id]
+    destinations  = [netbird_group.gcp_us.id]
+  }
+}
+
+# Exit node US (0.0.0.0/0), opt-in côté client (`netbird networks select -a vpn-exit-us`).
+resource "netbird_route" "vpn_exit_us" {
+  network_id            = "vpn-exit-us"
+  description           = "Exit node US (GCP us-east1)"
+  network               = "0.0.0.0/0"
+  peer_groups           = [netbird_group.gcp_us.id]
+  groups                = [netbird_group.admins.id]
+  access_control_groups = [netbird_group.vpn_exit_us_dst.id]
+  masquerade            = true
+  metric                = 9999
+  enabled               = true
+  skip_auto_apply       = true
+}
+
+resource "netbird_policy" "admins_to_vpn_exit_us" {
+  name    = "admins -> vpn-exit-us"
+  enabled = true
+
+  rule {
+    name          = "Sortie Internet US"
+    action        = "accept"
+    enabled       = true
+    bidirectional = false
+    protocol      = "all"
+    sources       = [netbird_group.admins.id]
+    destinations  = [netbird_group.vpn_exit_us_dst.id]
+  }
+}
+
+# Zone DNS privée prioritaire sur CoreDNS (cluster.theomorin.com) : reste joignable si k3s tombe.
+resource "netbird_dns_zone" "gatus" {
+  name                = "gatus"
+  domain              = var.gatus_domain
+  distribution_groups = [netbird_group.admins.id]
+  enabled             = true
+}
+
+# Accès minimal de Gatus (gcp-us) vers les outils internes (*.cluster.theomorin.com) :
+# DNS CoreDNS (53/udp) et Traefik websecure (443/tcp) uniquement — ni Postgres, ni SSH, ni API k3s.
+resource "netbird_policy" "gcp_us_to_cluster_dns" {
+  name    = "gcp-us -> DNS du cluster"
+  enabled = true
+
+  rule {
+    name          = "CoreDNS"
+    action        = "accept"
+    enabled       = true
+    bidirectional = false
+    protocol      = "udp"
+    ports         = ["53"]
+    sources       = [netbird_group.gcp_us.id]
+    destinations  = [netbird_group.k3s_services.id]
+  }
+}
+
+resource "netbird_policy" "gcp_us_to_traefik" {
+  name    = "gcp-us -> Traefik interne"
+  enabled = true
+
+  rule {
+    name          = "HTTPS Traefik (Gatus)"
+    action        = "accept"
+    enabled       = true
+    bidirectional = false
+    protocol      = "tcp"
+    ports         = ["443"]
+    sources       = [netbird_group.gcp_us.id]
+    destinations  = [netbird_group.k3s_services.id]
+  }
+}
+
+# --- Nœud autonome OCI Paris (oci-paris : Always Free Ampere A1, sans exit node) ---
+resource "netbird_group" "oci_paris" {
+  name = "oci-paris"
+}
+
+resource "netbird_setup_key" "oci_paris" {
+  name        = "oci-paris"
+  type        = "reusable"
+  auto_groups = [netbird_group.oci_paris.id]
+  ephemeral   = false
+}
+
+resource "netbird_policy" "admins_to_oci_paris" {
+  name    = "admins -> oci-paris"
+  enabled = true
+
+  rule {
+    name          = "SSH uniquement"
+    action        = "accept"
+    enabled       = true
+    bidirectional = false
+    protocol      = "tcp"
+    ports         = ["22"]
+    sources       = [netbird_group.admins.id]
+    destinations  = [netbird_group.oci_paris.id]
+  }
 }

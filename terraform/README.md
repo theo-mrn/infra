@@ -22,10 +22,15 @@ Toujours `./tf.sh` (terraform + identifiants du Trousseau macOS) :
 Identifiants attendus dans le Trousseau : `hostinger-api-token`, `ovh-application-key`,
 `ovh-application-secret`, `ovh-consumer-key`, `netbird-pat`, `aws-tfstate-access-key`,
 `aws-tfstate-secret-key`, `pocket-id-argocd-client-secret` (secret du client OIDC ArgoCD dans
-Pocket ID)
+Pocket ID), `wazuh-discord-url` (webhook Discord pour les alertes Gatus sur `gcp-us`),
+`cloudflare-dns-theomorin-token` (jeton Cloudflare DNS-01 pour le certificat TLS de Gatus).
 (`security add-generic-password -a "$USER" -s <nom> -w`).
 
-`terraform.tfvars` (non versionné) : `netbird_admin_user_id = "<ID NetBird de ton compte>"`.
+`terraform.tfvars` (non versionné) : `netbird_admin_user_id = "<ID NetBird de ton compte>"`,
+`gcp_project_id = "<ID du projet GCP>"`, `oci_tenancy_ocid = "<OCID de la tenancy Oracle>"`.
+
+Pour GCP (`gcp-us`) : s'authentifier via `gcloud auth application-default login` (ADC).
+Pour Oracle (`oci-paris`) : clé d'API dans `~/.oci/config`, profil `DEFAULT`.
 
 Le provider GitHub utilise le token de la CLI `gh` (`gh auth login`).
 
@@ -50,6 +55,8 @@ modules/
                       UI interne argocd.cluster.theomorin.com, SSO Pocket ID
   netbird-pods/       pods NetBird : relais vers Services et pods (2), exit node VPN perso
   k3s-node/           un nœud : bootstrap (compte ubuntu) → netbird → system (SSH, ufw) → k3s
+  gcp-us/             nœud autonome hors-cluster (GCP Always Free us-east1) : NetBird, Gatus (podman), exit node US
+  oci-paris/          VM ARM64 (OCI Always Free eu-paris-1) : réseau, NetBird, système ; k3s est installé par main.tf
 ```
 
 ## Ajouter un nœud

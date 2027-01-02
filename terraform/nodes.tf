@@ -24,7 +24,8 @@ locals {
       initial_user = "root"
       region       = "eu"
       zone         = n.zone
-      taints       = tolist([])
+      # Réserver master au control-plane : les pods sans toleration préfèrent oci-paris / worker / worker2.
+      taints = name == local.server ? tolist(["node-role.kubernetes.io/control-plane:PreferNoSchedule"]) : tolist([])
     } },
     # Singapour (~160 ms) : rien n'y tourne sans toleration explicite.
     { for name, n in local.ovh : name => {

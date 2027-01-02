@@ -29,3 +29,49 @@ variable "argocd_oidc_client_secret" {
   type        = string
   sensitive   = true
 }
+
+variable "gcp_project_id" {
+  description = "ID du projet GCP (terraform.tfvars, non versionné)"
+  type        = string
+}
+
+variable "gcp_region" {
+  description = "Région GCP Always Free (us-east1, us-central1 ou us-west1)"
+  type        = string
+  default     = "us-east1"
+}
+
+variable "gcp_zone" {
+  description = "Zone GCP pour la VM autonome gcp-us"
+  type        = string
+  default     = "us-east1-b"
+}
+
+variable "discord_webhook_url" {
+  description = "URL du webhook Discord pour les alertes Gatus (Trousseau wazuh-discord-url, fourni par ./tf.sh)"
+  type        = string
+  sensitive   = true
+}
+
+variable "gatus_domain" {
+  description = "Nom DNS privé (NetBird) et certificat TLS de Gatus sur gcp-us"
+  type        = string
+  default     = "gatus.cluster.theomorin.com"
+}
+
+variable "acme_email" {
+  description = "Adresse de contact du compte ACME Let's Encrypt pour gcp-us"
+  type        = string
+  default     = "veilleur@theomorin.com"
+}
+
+variable "cloudflare_dns_token" {
+  description = "Jeton Cloudflare DNS-01 pour theomorin.com (Trousseau cloudflare-dns-theomorin-token, fourni par ./tf.sh)"
+  type        = string
+  sensitive   = true
+}
+
+variable "oci_tenancy_ocid" {
+  description = "OCID de la tenancy Oracle Cloud (terraform.tfvars, non versionné)"
+  type        = string
+}
