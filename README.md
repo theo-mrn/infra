@@ -8,7 +8,7 @@ par Terraform, du VPS jusqu'à k3s.
 | [`terraform/`](terraform/) | VPS, réseau NetBird, base système des nœuds, k3s ([README](terraform/README.md)) |
 | [`docs/`](docs/) | [architecture](docs/architecture.md), [reprise après sinistre](docs/disaster-recovery.md) |
 | [`tools/`](tools/) | sauvegarde chiffrée des clés sealed-secrets |
-| [`watchdog/`](watchdog/) | veilleur chez Cloudflare : alertes de Wazuh, pannes de nœuds, disques et sauvegardes, sur Discord et par e-mail (`watchdog/deploy.sh`) |
+| [`watchdog/`](watchdog/) | veilleur chez Cloudflare : alertes de Wazuh, pannes de nœuds, disques, mémoire, applications et sauvegardes, sur Discord et par e-mail (`watchdog/deploy.sh`) |
 
 Ce qui tourne dans le cluster est décrit ailleurs : les Applications ArgoCD dans
 `theo-mrn/argocd_registry` (privé), l'application VTT dans `theo-mrn/VTT-DD`.

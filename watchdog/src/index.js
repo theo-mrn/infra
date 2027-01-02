@@ -1,6 +1,6 @@
 // Veilleur : chaque minute, Wazuh lui envoie la liste des nœuds vivants et, s'il y en a, les signes
-// d'intrusion et les alertes importantes. Chaque heure, le contrôle des disques et des sauvegardes
-// lui envoie les problèmes trouvés. Il prévient sur Discord et par e-mail.
+// d'intrusion et les alertes importantes. Toutes les 10 minutes, le contrôle du cluster lui envoie
+// les problèmes trouvés : disques, mémoire, applications, sauvegardes. Il prévient sur Discord et par e-mail.
 // Il tourne chez Cloudflare, donc il survit à une panne du cluster entier.
 import { DurableObject } from "cloudflare:workers";
 import { describeAlerts, describeDown, describeNoCheckup, describeProblems, describeSilence, describeSolved, names, dateTime, time } from "./messages.js";
@@ -143,7 +143,7 @@ export class Checkup extends Sentinel {
     const state = await this.load();
     const { open } = state;
     if (state.silent) {
-      this.queue(state, { good: true, title: "Le contrôle des sauvegardes et des disques est de retour", text: `Silence depuis le ${dateTime(state.lastBeat)}.` });
+      this.queue(state, { good: true, title: "Le contrôle du cluster est de retour", text: `Silence depuis le ${dateTime(state.lastBeat)}.` });
     }
 
     const found = new Set([...problems.map(({ id }) => id), ...unchanged]);

@@ -19,8 +19,8 @@
   "vars": {
     "MAIL_FROM": "veilleur@theomorin.com",
     "SILENCE_MINUTES": 5,
-    // Le contrôle des disques et des sauvegardes est horaire : trois absences de suite.
-    "CHECKUP_SILENCE_MINUTES": 190,
+    // Le contrôle du cluster passe toutes les 10 minutes : quatre absences de suite.
+    "CHECKUP_SILENCE_MINUTES": 45,
     "NODES": ["master", "worker", "worker2", "sgp1", "sgp2"]
   }
 }

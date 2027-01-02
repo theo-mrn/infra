@@ -44,9 +44,9 @@ export function describeSilence(lastBeat, down) {
 export function describeNoCheckup(lastBeat) {
   const text =
     `Dernier contrôle le ${dateTime(lastBeat)}. ` +
-    "Un disque plein ou une sauvegarde ratée ne serait plus signalé.";
+    "Un disque plein, une application en panne ou une sauvegarde ratée ne serait plus signalé.";
   return {
-    title: "Le contrôle des sauvegardes et des disques ne répond plus",
+    title: "Le contrôle du cluster ne répond plus",
     text,
     details: `${text}\n\n  kubectl -n checkup get cronjobs,jobs,pods\n  kubectl -n checkup logs -l app.kubernetes.io/name=checkup`,
     urgent: true,
@@ -60,7 +60,7 @@ export function describeProblems(problems) {
     [...(single ? [] : [title]), text, ...(reminder ? [`Rappel : signalé depuis le ${dateTime(since)}.`] : [])].join("\n"),
   );
   return {
-    title: single ? problems[0].title : `${problems.length} problèmes de disque ou de sauvegarde`,
+    title: single ? problems[0].title : `${problems.length} problèmes dans le cluster`,
     text: body.join("\n\n"),
     urgent: problems.some(({ level }) => level === "urgent"),
   };
